@@ -1,5 +1,8 @@
 # Example firmware public CA bundle
 
+For a private-CA Gateway, including trust rotation and saved-endpoint recovery
+limits, see [Private-CA Gateways and endpoint changes](../docs/private-ca-gateways.md).
+
 The maintained board examples select `public-roots.pem` through ESP-IDF's existing
 custom certificate bundle support. ESP-IDF still generates the compact bundle and
 owns TLS verification. The component's `tls_cert_pem`, `use_cert_bundle`, and

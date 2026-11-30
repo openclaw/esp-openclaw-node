@@ -57,6 +57,10 @@ shipped with the selected artifact rather than assuming it matches current sourc
 
 ## Prepare The Gateway
 
+For a private CA or a change to an already paired node's endpoint, read
+[Private-CA Gateways and endpoint changes](private-ca-gateways.md) first.
+TLS trust configuration does not provide saved-token migration or rollback.
+
 If the board will connect over Wi-Fi to a gateway running on another machine, set `gateway.bind` to `lan` first. The default loopback bind is only reachable from the gateway host itself.
 
 Before pairing a board, set `gateway.nodes.commands.allow` for the example you are using. Each example README lists the commands to allow.

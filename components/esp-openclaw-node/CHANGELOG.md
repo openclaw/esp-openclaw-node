@@ -54,6 +54,8 @@
 
 - Restore previously granted reader write access after reboot or primary reconnect, including retryable local URI-copy failures, with a read-only fallback and no automatic approval request.
 
+- Preserve a current WebSocket disconnect when the worker queue is full, so saved-session recovery still receives its terminal event; check retained transport failures while draining busy queues.
+
 - Report the pending messaging approval ID in USB reader status for exact request matching.
 
 - Include the selected workspace row in local USB diagnostics without exposing conversation titles through Gateway display commands.

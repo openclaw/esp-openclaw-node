@@ -82,6 +82,7 @@ jobs:
             examples/esp32-node/tests/test_compact_input.c -o /tmp/compact_input_test
           /tmp/compact_input_test
           python3 -B -m unittest discover -s scripts/tests -p test_lan_tls_relay.py -v
+          python3 -B -m unittest discover -s scripts/tests -p test_node_disconnect_queue.py -v
           cc -std=c11 -Wall -Wextra -Werror \
             -I examples/m5stack-dial-node/main \
             examples/m5stack-dial-node/main/dial_control.c \

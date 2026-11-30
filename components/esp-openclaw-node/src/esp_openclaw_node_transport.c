@@ -103,6 +103,8 @@ static void clear_active_transport_fields_locked(esp_openclaw_node_handle_t node
     node->client_started = false;
     node->active_transport_id = 0;
     node->failed_receive_transport_id = 0;
+    node->disconnected_transport_id = 0;
+    node->disconnected_transport_err = ESP_OK;
     esp_openclaw_node_clear_session_wait_state_locked(node);
     esp_openclaw_node_clear_connect_source_struct(&node->active_connect_source);
 }
@@ -239,6 +241,8 @@ esp_err_t esp_openclaw_node_start_transport_for_active_source(
     node->transport_gateway_uri = gateway_uri_copy;
     node->active_transport_id = transport_id;
     node->failed_receive_transport_id = 0;
+    node->disconnected_transport_id = 0;
+    node->disconnected_transport_err = ESP_OK;
     node->ws = ws;
     node->client_started = false;
     node->transport_connected = false;

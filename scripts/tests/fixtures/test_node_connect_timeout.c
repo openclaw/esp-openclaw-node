@@ -25,6 +25,7 @@ enum {
     ESP_OPENCLAW_NODE_CONNECT_FAILURE_TRANSPORT_START_FAILED,
     ESP_OPENCLAW_NODE_DISCONNECTED_REASON_REQUESTED,
     ESP_OPENCLAW_NODE_WORK_MSG_WS_FATAL,
+    ESP_OPENCLAW_NODE_WORK_MSG_WS_DISCONNECTED,
     ESP_OPENCLAW_NODE_CONNECT_ATTEMPT_CONNECTING,
     ESP_OPENCLAW_NODE_CONNECT_ATTEMPT_QUEUED,
     ESP_OPENCLAW_NODE_CONNECT_ATTEMPT_FAILED,
@@ -59,8 +60,8 @@ struct node {
     struct { const char *tls_cert_pem, *tls_common_name, *role; int tls_cert_len;
         bool use_cert_bundle, skip_cert_common_name_check; } config;
     const ops_t *websocket_client_ops;
-    uint32_t next_transport_id, active_transport_id, fatal_transport_id, failed_receive_transport_id;
-    esp_err_t fatal_transport_err;
+    uint32_t next_transport_id, active_transport_id, fatal_transport_id, failed_receive_transport_id, disconnected_transport_id;
+    esp_err_t fatal_transport_err, disconnected_transport_err;
     esp_openclaw_node_transport_event_ctx_t *transport_ctx;
     char *transport_gateway_uri;
     void *ws, *work_queue;

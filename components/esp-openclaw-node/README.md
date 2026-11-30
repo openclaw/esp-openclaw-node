@@ -815,6 +815,9 @@ records or diagnose a failure from an absent record when INFO is disabled.
 
 The component supports both `ws://` and `wss://`.
 
+For private roots, CA replacement and the limits of changing a saved endpoint,
+see [Private-CA Gateways and endpoint changes](../../docs/private-ca-gateways.md).
+
 For `wss://`, one of these trust paths must be configured:
 
 - set `tls_cert_pem` to a PEM trust anchor, or

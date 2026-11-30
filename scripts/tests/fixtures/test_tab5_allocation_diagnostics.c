@@ -143,6 +143,8 @@ typedef struct node {
     struct { char *gateway_uri; } persisted_session;
     const ops_t *websocket_client_ops;
     uint32_t next_transport_id, active_transport_id, failed_receive_transport_id;
+    uint32_t disconnected_transport_id;
+    esp_err_t disconnected_transport_err;
     void *ws, *transport_ctx;
     char *transport_gateway_uri;
     char pending_connect_id[32];

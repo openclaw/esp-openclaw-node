@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-- Preserve a current WebSocket disconnect when the worker queue is full, so saved-session recovery still receives its terminal event; check retained transport failures while draining busy queues.
-
 - Add staged browser USB firmware manifests for ESP32-S3, ESP-BOX-3, and M5Dial, with exact stable-release CI provenance and opt-in Pages publication that rechecks release eligibility before each remote write.
 
 - Parse device inventories one node at a time to reduce peak memory when opening Devices after composing a message.
@@ -53,6 +51,8 @@
 - Repaint compact Home actions and Connection status when readiness changes, and cancel stale Home presses.
 
 - Restore previously granted reader write access after reboot or primary reconnect, including retryable local URI-copy failures, with a read-only fallback and no automatic approval request.
+
+- Preserve a current WebSocket disconnect when the worker queue is full, so saved-session recovery still receives its terminal event; check retained transport failures while draining busy queues.
 
 - Report the pending messaging approval ID in USB reader status for exact request matching.
 

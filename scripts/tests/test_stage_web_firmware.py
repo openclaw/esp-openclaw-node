@@ -26,24 +26,29 @@ class WebFirmwareTests(unittest.TestCase):
         self.input = self.root / "bundles"
         self.output = self.root / "web-flash"
         self.bundles = {}
-        for example in web.BOARDS:
-            root = self.input / f"firmware-{example}-esp32s3-{COMMIT}-1"
+        for example, board in web.BOARDS.items():
+            root = self.input / f"firmware-{example}-{board.target}-{COMMIT}-1"
             (root / "images").mkdir(parents=True)
-            files = {"0x0": "images/00000000.bin", "0x8000": "images/00008000.bin",
+            boot = "0x1000" if board.target == "esp32" else "0x0"
+            size = board.flash_size or "4MB"
+            files = {boot: f"images/{int(boot, 16):08x}.bin", "0x8000": "images/00008000.bin",
                      "0x10000": "images/00010000.bin", "0x200000": "images/00200000.bin"}
             flash = {
-                "flash_settings": {"flash_mode": "dio", "flash_size": "4MB", "flash_freq": "40m"},
-                "write_flash_args": ["--flash_mode", "dio", "--flash_size", "4MB", "--flash_freq", "40m"],
-                "extra_esptool_args": {"chip": "esp32s3", "before": "default_reset",
+                "flash_settings": {"flash_mode": "dio", "flash_size": size, "flash_freq": "40m"},
+                "write_flash_args": ["--flash_mode", "dio", "--flash_size", size, "--flash_freq", "40m"],
+                "extra_esptool_args": {"chip": board.target, "before": "default_reset",
                                        "after": "hard_reset", "stub": True},
                 "flash_files": files,
             }
-            for name, offset in (("bootloader", "0x0"), ("partition-table", "0x8000"), ("app", "0x10000")):
+            for name, offset in (("bootloader", boot), ("partition-table", "0x8000"), ("app", "0x10000")):
                 flash[name] = {"offset": offset, "file": files[offset], "encrypted": "false"}
             for image in files.values():
                 (root / image).write_bytes(b"synthetic image" * 37)
             (root / "flasher_args.json").write_text(json.dumps(flash))
-            manifest = {"schema_version": 1, "example": example, "target": "esp32s3",
+            config = {"CONFIG_IDF_TARGET": board.target, "CONFIG_ESPTOOLPY_FLASHSIZE": size,
+                      **board.required_config}
+            (root / "sdkconfig.sanitized.json").write_text(json.dumps(config))
+            manifest = {"schema_version": 1, "example": board.example, "target": board.target,
                         "source": {"repository": web.REPOSITORY, "commit": COMMIT},
                         "ci": {"event": "push", "event_sha": COMMIT, "pr_head_sha": "",
                                "run_id": "123", "run_attempt": "1"}}
@@ -72,7 +77,10 @@ class WebFirmwareTests(unittest.TestCase):
         self.assertEqual([b["id"] for b in result["boards"]], list(web.BOARDS))
         for board in result["boards"]:
             self.assertEqual(board["qualification"], "ci-build")
-            self.assertEqual(board["flashSize"], "4MB")
+            profile = web.BOARDS[board["id"]]
+            self.assertEqual(board["flashSize"], profile.flash_size or "4MB")
+            self.assertEqual(board["chipFamily"], "ESP32" if profile.target == "esp32" else "ESP32-S3")
+            self.assertTrue(board["documentationUrl"].endswith(f"examples/{profile.example}/README.md"))
             self.assertEqual(board["flashFrequency"], "40m")
             self.assertEqual(len(board["parts"]), 4)
             self.assertIn(COMMIT, board["documentationUrl"])
@@ -84,6 +92,60 @@ class WebFirmwareTests(unittest.TestCase):
             for line in (copied / "SHA256SUMS").read_text().splitlines():
                 digest, name = line.split("  ", 1)
                 self.assertEqual(web.digest(copied / name), digest)
+
+    def test_compact_profiles_keep_chip_and_bootloader_offsets(self):
+        boards = {b["id"]: b for b in self.stage()["boards"]}
+        self.assertEqual(boards["m5stickc-node"]["parts"][0]["offset"], 0x1000)
+        self.assertEqual(boards["t-embed-node"]["parts"][0]["offset"], 0)
+        self.assertEqual(boards["m5stickc-node"]["flashSize"], "4MB")
+        self.assertEqual(boards["t-embed-node"]["flashSize"], "16MB")
+
+    def test_rejects_resealed_wrong_board_console_capacity_or_private_name(self):
+        for profile in ("esp32-node", "m5stickc-node", "t-embed-node"):
+            root, _, _ = self.bundles[profile]
+            path = root / "sdkconfig.sanitized.json"
+            original = json.loads(path.read_text())
+            changes = [{"CONFIG_IDF_TARGET": "esp32c3"},
+                       {"CONFIG_EXAMPLE_GATEWAY_TLS_SERVER_NAME": "gateway.example"}]
+            changes += [{key: "n"} for key in web.BOARDS[profile].required_config]
+            changes += [{key: "y"} for key in web.BOARD_FLAGS if key not in web.BOARDS[profile].required_config]
+            changes += [{key: "y"} for key in web.CONSOLE_FLAGS if key not in web.BOARDS[profile].required_config]
+            if web.BOARDS[profile].flash_size:
+                changes.append({"CONFIG_ESPTOOLPY_FLASHSIZE": "8MB"})
+            if web.BOARDS[profile].required_config.get("CONFIG_ESP_CONSOLE_SECONDARY_NONE") == "y":
+                changes.append({"CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG": "y"})
+            for change in changes:
+                with self.subTest(profile=profile, change=change):
+                    path.write_text(json.dumps({**original, **change}))
+                    self.seal(profile)
+                    with self.assertRaises(ValueError):
+                        self.stage()
+                    self.assertFalse(self.output.exists())
+            path.write_text(json.dumps(original))
+            self.seal(profile)
+
+    def test_rejects_profile_configuration_missing_from_manifest(self):
+        _, _, manifest = self.bundles["m5stickc-node"]
+        root = self.bundles["m5stickc-node"][0]
+        (root / "sdkconfig.sanitized.json").unlink()
+        self.seal("m5stickc-node")
+        self.assertNotIn("sdkconfig.sanitized.json", manifest["files"])
+        with self.assertRaisesRegex(ValueError, "verified board configuration"):
+            self.stage()
+        self.assertFalse(self.output.exists())
+
+    def test_rejects_wrong_compact_flash_size_even_with_consistent_flash_arguments(self):
+        for profile in ("m5stickc-node", "t-embed-node"):
+            _, flash, _ = self.bundles[profile]
+            flash["flash_settings"]["flash_size"] = "8MB"
+            flash["write_flash_args"][3] = "8MB"
+            self.seal(profile)
+            with self.assertRaisesRegex(ValueError, "flash capacity"):
+                self.stage()
+            self.assertFalse(self.output.exists())
+            flash["flash_settings"]["flash_size"] = web.BOARDS[profile].flash_size
+            flash["write_flash_args"][3] = web.BOARDS[profile].flash_size
+            self.seal(profile)
 
     def test_rejects_pr_wrong_commit_or_wrong_run_without_partial_output(self):
         for field, value in (("event", "pull_request"), ("pr_head_sha", COMMIT),

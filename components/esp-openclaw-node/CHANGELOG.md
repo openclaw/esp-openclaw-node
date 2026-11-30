@@ -84,6 +84,8 @@
 
 - Package original ESP32 firmware for the M5StickC CI build while retaining each example's target restrictions and flash offsets.
 
+- Stage original M5StickC and T-Embed browser-install images with checked board, console, chip and flash profiles; preserve distinct artifact IDs for their shared source example.
+
 - Correct the compact displays' landscape orientation and the T-Embed's RGB channel order.
 
 - Show Wi-Fi, IP, and Gateway status on the M5StickC and T-Embed displays, with board-specific power control and CI builds for both profiles.

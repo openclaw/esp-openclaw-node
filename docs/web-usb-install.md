@@ -15,12 +15,22 @@ USB console instructions. Flash completion does not mean the node is paired.
 - ESP-BOX-3: its display image, 16 MB flash and octal PSRAM.
 - M5Stack Dial: its dedicated image and 8 MB flash. Other M5Stack models cannot
   use this image merely because they contain the same chip.
+- M5Stack M5StickC: original ESP32-PICO-D4 model, 4 MB flash and 80×160 display.
+  StickC Plus, Plus2 and StickS3 are excluded. Provision through its USB-to-UART
+  console at 115200 baud after installation.
+- LILYGO T-Embed: original ESP32-S3 model, 16 MB flash and 170×320 display.
+  CC1101 and CC1101 Plus are excluded. Use its native USB Serial/JTAG port.
 
 These profiles have CI build qualification. This does not claim physical USB,
 board startup, display, Wi-Fi, or Gateway pairing qualification. The board
 picker must show that distinction. Other source-supported examples remain
 available through their documented firmware download/build paths; they are
 not implicitly eligible for this initial web installer.
+
+Compact images share the `esp32-node` source example but have distinct catalog
+and CI artifact IDs (`m5stickc-node` and `t-embed-node`). Staging checks their
+board, console and flash settings from checksummed build metadata. It rejects
+swapping a generic image for a compact profile even when the chip matches.
 
 ## Stage or publish firmware
 
@@ -61,6 +71,8 @@ must show firmware unavailable rather than silently using the older Launchpad
 catalog or a source archive. The initial default is the latest published stable
 release, not the latest commit on `main`. Publishing a new component release and
 promoting it into this installer are separate, explicit operations.
+Adding profiles to an already published version changes its catalog, so publish
+them with a new stable release. Existing versions remain immutable.
 
 ## Manifest contract
 

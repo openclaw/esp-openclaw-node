@@ -65,8 +65,10 @@ jobs:
             "$RUNNER_TEMP/web-ci.json" > /dev/null
           run_id=$(jq -r .id "$RUNNER_TEMP/web-ci.json")
           attempt=$(jq -r .run_attempt "$RUNNER_TEMP/web-ci.json")
-          for example in esp32-node esp-box-3-display m5stack-dial-node; do
-            artifact="firmware-$example-esp32s3-$commit-$attempt"
+          for profile in esp32-node:esp32s3 esp-box-3-display:esp32s3 m5stack-dial-node:esp32s3 m5stickc-node:esp32 t-embed-node:esp32s3; do
+            example="${profile%:*}"
+            target="${profile#*:}"
+            artifact="firmware-$example-$target-$commit-$attempt"
             gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
               --name "$artifact" --dir "bundles/$artifact"
           done

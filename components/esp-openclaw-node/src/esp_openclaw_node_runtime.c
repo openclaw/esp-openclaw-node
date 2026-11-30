@@ -173,6 +173,18 @@ void esp_openclaw_node_enqueue_work_message_from_callback(
         return;
     }
     if (esp_openclaw_node_enqueue_work_message(node, message) != ESP_OK) {
+        if (message->type == ESP_OPENCLAW_NODE_WORK_MSG_WS_DISCONNECTED) {
+            esp_openclaw_node_lock_state(node);
+            if (esp_openclaw_node_should_accept_callback_transport_id_locked(
+                    node, message->transport_id) &&
+                node->disconnected_transport_id != message->transport_id) {
+                /* A full data queue must not lose the event that enables reconnect. */
+                node->disconnected_transport_id = message->transport_id;
+                node->disconnected_transport_err = message->local_err;
+            }
+            esp_openclaw_node_unlock_state(node);
+            return;
+        }
         ESP_LOGW(
             ESP_OPENCLAW_NODE_TAG,
             "dropping websocket work item due to full queue");
@@ -567,22 +579,36 @@ static bool process_work_message(
     return true;
 }
 
+static void process_pending_transport_events(esp_openclaw_node_handle_t node)
+{
+    esp_openclaw_node_work_message_t fatal = {0};
+    esp_openclaw_node_work_message_t disconnected = {0};
+    esp_openclaw_node_lock_state(node);
+    fatal.transport_id = node->fatal_transport_id;
+    fatal.local_err = node->fatal_transport_err;
+    node->fatal_transport_id = 0;
+    node->fatal_transport_err = ESP_OK;
+    disconnected.transport_id = node->disconnected_transport_id;
+    disconnected.local_err = node->disconnected_transport_err;
+    node->disconnected_transport_id = 0;
+    node->disconnected_transport_err = ESP_OK;
+    esp_openclaw_node_unlock_state(node);
+    if (fatal.transport_id != 0) {
+        fatal.type = ESP_OPENCLAW_NODE_WORK_MSG_WS_FATAL;
+        (void)process_work_message(node, &fatal);
+    }
+    if (disconnected.transport_id != 0) {
+        disconnected.type = ESP_OPENCLAW_NODE_WORK_MSG_WS_DISCONNECTED;
+        (void)process_work_message(node, &disconnected);
+    }
+}
+
 void esp_openclaw_node_task(void *arg)
 {
     esp_openclaw_node_handle_t node = (esp_openclaw_node_handle_t)arg;
 
     for (;;) {
-        esp_openclaw_node_work_message_t fatal = {0};
-        esp_openclaw_node_lock_state(node);
-        fatal.transport_id = node->fatal_transport_id;
-        fatal.local_err = node->fatal_transport_err;
-        node->fatal_transport_id = 0;
-        node->fatal_transport_err = ESP_OK;
-        esp_openclaw_node_unlock_state(node);
-        if (fatal.transport_id != 0) {
-            fatal.type = ESP_OPENCLAW_NODE_WORK_MSG_WS_FATAL;
-            (void)process_work_message(node, &fatal);
-        }
+        process_pending_transport_events(node);
         esp_openclaw_node_work_message_t message = {0};
         if (xQueueReceive(node->work_queue, &message, ESP_OPENCLAW_NODE_TASK_POLL_TICKS) != pdTRUE) {
             (void)esp_openclaw_node_cancel_active_connect_if_requested(node);
@@ -591,6 +617,7 @@ void esp_openclaw_node_task(void *arg)
         }
 
         do {
+            process_pending_transport_events(node);
             bool keep_running = process_work_message(node, &message);
             esp_openclaw_node_free_work_message_payload(&message);
             if (!keep_running) {

@@ -99,6 +99,62 @@ is designed and qualified. Do not substitute a plaintext proxy or disable
 certificate checks as the permanent solution. The current examples' USB
 provisioning commands are not a transactional migration tool.
 
+## Application-managed recovery contract
+
+Endpoint changes remain an application-managed reprovisioning operation. The
+node component owns its signing identity and saved role credentials; the
+application owns operator consent, trust configuration, connection control,
+and recovery UI. It must not export a saved token or rewrite private NVS keys
+to turn `SAVED_SESSION` into an endpoint override. This contract does not add a
+transactional migration API to the component or the example USB commands.
+
+Use this sequence when implementing an application workflow:
+
+1. **Prepare local recovery.** Keep a trusted local provisioning interface and
+   the prior compatible firmware available. Preserve identity and NVS storage.
+   Record the old and proposed endpoints, required roles, and CA deployment
+   state in the application's own non-secret configuration. Do not put setup
+   codes, role tokens, or private keys in a recovery journal or diagnostics.
+2. **Install trust first.** Configure the correct private CA and hostname for
+   every affected node/operator connection before creating those clients.
+   Keep the old endpoint and overlapping trust available during qualification.
+   Recreating a client with new trust is distinct from replacing its endpoint.
+3. **Make one explicit attempt.** Obtain fresh setup material through trusted
+   administration and submit the appropriate explicit request source. A setup
+   code carries its own URI; do not pair it with a separate URI override. A
+   device-token request is only for a token the application already legitimately
+   holds, not a way to retrieve one from the component. If using the provisioning
+   control lease, suppress competing automatic reconnect and follow its existing
+   release/wakeup lifecycle.
+4. **Observe the actual result.** Queue admission (`ESP_OK`) is not a connection
+   result. Wait for the matching terminal event/receipt, verify the expected
+   identity and roles, and perform a signed invocation. `credentials_saved`
+   only reports a successful write; it does not prove an atomic commit, complete
+   multi-role persistence, or that the original credential is retained.
+5. **Qualify saved recovery.** After successful provisioning, reboot with storage
+   preserved and verify saved reconnect plus a signed invocation for each role.
+   Only then may the application mark the change qualified and the operator
+   retire the old endpoint or CA.
+
+On failure, cancellation, power loss, or an ambiguous result, enter local
+recovery instead of marking the migration complete or automatically replaying
+setup material. Inspect the current URI through
+`esp_openclaw_node_dup_gateway_uri()` and connection status without logging
+credentials. That URI can describe active or saved state; it is not a rollback
+receipt. If the current saved session can reconnect, verify it. Otherwise use
+fresh authorized setup material through the local interface and requalify the
+chosen endpoint. Restoring the old server endpoint alone is not proof that an
+old saved token survived. Administrators should reconcile any grants created
+by an interrupted attempt; cancellation does not revoke them.
+
+Applications that need an interruption marker must persist it in their own
+storage before submitting the attempt and keep it until all required role and
+reboot checks pass. The current examples do not implement that journal. Its
+purpose is to require recovery after an uncertain outcome, not to restore
+component credentials. Exact saved-token migration and automatic rollback
+remain separate work requiring a durable credential/endpoint transaction and
+board-level failure-injection proof.
+
 ## Qualification before retiring an old endpoint
 
 Use a non-production device with the exact application and SDK versions that

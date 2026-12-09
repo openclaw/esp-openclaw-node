@@ -172,6 +172,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_tab5_camera_diagnostics.py' -v
           python3 -m unittest discover -s scripts/tests -p 'test_tab5_display_allocation.py' -v
           python3 -m unittest discover -s scripts/tests -p 'test_tab5_allocation_diagnostics.py' -v
+          python3 -m unittest discover -s scripts/tests -p 'test_tab5_lvgl_heap.py' -v
 
       - name: Build
         uses: espressif/esp-idf-ci-action@9d38657f3d789ca759b2b37aaf5ceffbc42c4f0d # v1

@@ -164,6 +164,7 @@ def main():
             "-I", str(component.parent / "esp-openclaw-chat/include"),
             str(component / "room_ui_controller.c"),
             str(component / "room_tab5_ui.c"),
+            str(component / "room_voice_view.c"),
             str(component / "room_live_talk.c"), str(component / "room_board.c"),
             str(component / "room_watch_home.c"),
             str(component / "room_watch_status.c"),

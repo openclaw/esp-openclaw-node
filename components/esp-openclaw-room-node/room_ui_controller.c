@@ -27,6 +27,7 @@
 #include "room_watch_devices.h"
 #include "room_watch_conversations.h"
 #include "room_text_composer.h"
+#include "room_voice_view.h"
 #include "openclaw_setup.h"
 
 static bool watch_navigation_active(void);
@@ -1103,6 +1104,30 @@ static void watch_voice_send(lv_event_t *event)
     } else if (code == LV_EVENT_PRESS_LOST) send_pressed_generation = 0;
 }
 
+static uint32_t quick_send_pressed_generation;
+
+static void watch_voice_quick_send(lv_event_t *event)
+{
+    lv_event_code_t code = lv_event_get_code(event);
+    if (code == LV_EVENT_PRESSED) {
+        bool wake = room_board_display_is_dark();
+        quick_send_pressed_generation = !wake && voice_intent_current() &&
+            painted_voice.state == ROOM_VOICE_DRAFT && painted_voice.can_send &&
+            painted_voice.text[0] != '\0'
+            ? painted_voice.generation : 0;
+        if (wake || quick_send_pressed_generation != 0) room_ui_show_face_hint(10000);
+    } else if (code == LV_EVENT_SHORT_CLICKED) {
+        bool valid = quick_send_pressed_generation != 0 &&
+            quick_send_pressed_generation == painted_voice.generation &&
+            painted_voice.state == ROOM_VOICE_DRAFT && painted_voice.can_send &&
+            painted_voice.text[0] != '\0' && voice_intent_current();
+        quick_send_pressed_generation = 0;
+        if (!valid || voice_action_handler == NULL) return;
+        voice_action_handler(ROOM_VOICE_SEND, painted_voice.generation,
+            painted_voice.recipient_revision, painted_voice.owner_incarnation, NULL);
+    } else if (code == LV_EVENT_PRESS_LOST) quick_send_pressed_generation = 0;
+}
+
 static void watch_voice_clicked(lv_event_t *event)
 {
     lv_event_code_t code = lv_event_get_code(event);
@@ -1437,7 +1462,8 @@ void room_ui_init(void)
     if (watch_home_enabled || tab5_home_enabled)
         watch_brightness = openclaw_preferences_load(OPENCLAW_PREFERENCE_BRIGHTNESS, -1);
     if (tab5_home_enabled) {
-        room_tab5_ui_create(lv_layer_top(), watch_navigation_clicked);
+        room_tab5_ui_create(lv_layer_top(), watch_navigation_clicked,
+            watch_voice_clicked, watch_voice_discard, watch_voice_send, watch_voice_quick_send);
         room_watch_settings_create(lv_layer_top(), watch_navigation_clicked, watch_messaging_clicked);
         room_watch_agents_create(lv_layer_top(), watch_agents_clicked);
         room_watch_devices_create(lv_layer_top(), watch_devices_clicked);
@@ -1525,7 +1551,7 @@ static int room_ui_target_brightness(room_ui_state_t state, bool canvas_active)
     bool text_hint = text_hint_active;
     bool camera = camera_indicator_active;
     bool navigation = (watch_home_enabled || tab5_home_enabled) && watch_page != ROOM_WATCH_HOME;
-    bool voice = watch_home_enabled && current_voice.state >= ROOM_VOICE_STARTING &&
+    bool voice = (watch_home_enabled || tab5_home_enabled) && current_voice.state >= ROOM_VOICE_STARTING &&
         current_voice.state <= ROOM_VOICE_DRAFT;
     taskEXIT_CRITICAL(&state_mux);
     int idle_level = text_hint ? (watch_home_enabled ? 40 : 18) : idle_brightness;
@@ -1683,10 +1709,10 @@ static bool room_ui_render_locked(void)
     // The call page keeps its control; other pages reserve space only during a call.
     int content_bottom = tab5_home_enabled ? (call_in_progress || call_page ? 536 : 656) :
         call_in_progress || call_page ? 370 : 432;
-    bool voice_home = watch_home_enabled && voice_action_handler != NULL &&
+    bool voice_home = (watch_home_enabled || tab5_home_enabled) && voice_action_handler != NULL &&
         facts.talk != ROOM_UI_TALK_CONNECTING && facts.talk != ROOM_UI_TALK_ACTIVE &&
         facts.talk != ROOM_UI_TALK_STOPPING;
-    if (watch_home_enabled && !composer_open && (canvas_active || overlay || navigation || !voice_home)) cancel_voice();
+    if ((watch_home_enabled || tab5_home_enabled) && !composer_open && (canvas_active || overlay || navigation || !voice_home)) cancel_voice();
     if (composer_open && (canvas_active || overlay)) {
         composer_open = false;
         if (voice_action_handler != NULL)
@@ -1725,7 +1751,9 @@ static bool room_ui_render_locked(void)
     }
     if (tab5_home_enabled) {
         room_tab5_ui_render(page, parent, &facts, &target, state, detail,
-            canvas_active || overlay || composer_open);
+            voice_home ? &voice : NULL,
+            facts.talk == ROOM_UI_TALK_READY && !selecting && !target.expired && voice.state != ROOM_VOICE_UNAVAILABLE,
+            voice_held, canvas_active || overlay || composer_open);
         room_watch_agents_render(&painted_agents, canvas_active || overlay || page != ROOM_WATCH_AGENTS || chats,
             target.selected ? target.id : "", target.expired, selecting, selection_error, content_bottom);
         room_watch_conversations_render(painted_conversations,
@@ -1747,16 +1775,6 @@ static bool room_ui_render_locked(void)
             lv_obj_align(talk_pill, canvas_active ? LV_ALIGN_TOP_MID : LV_ALIGN_BOTTOM_MID,
                 0, canvas_active ? 14 : -20);
         }
-        if (tab5_home_enabled) {
-            lv_obj_set_size(talk_pill, 640, 104);
-            lv_obj_align(talk_pill, LV_ALIGN_BOTTOM_MID, 0, -64);
-            lv_obj_set_style_bg_color(talk_pill, lv_color_hex(0xd45139), 0);
-            lv_obj_set_style_bg_opa(talk_pill, LV_OPA_COVER, 0);
-            lv_obj_set_style_radius(talk_pill, 20, 0);
-#if LV_FONT_MONTSERRAT_28
-            lv_obj_set_style_text_font(talk_pill_label, &lv_font_montserrat_28, 0);
-#endif
-        }
         painted_talk_action = facts.talk == ROOM_UI_TALK_READY
             ? selecting || target.expired ? TALK_CONTROL_NONE : TALK_CONTROL_START
             : facts.talk == ROOM_UI_TALK_CONNECTING || facts.talk == ROOM_UI_TALK_ACTIVE ? TALK_CONTROL_STOP : TALK_CONTROL_NONE;
@@ -1765,6 +1783,21 @@ static bool room_ui_render_locked(void)
         bool return_to_call = (watch_home_enabled || tab5_home_enabled) && !call_page &&
             (!tab5_home_enabled || page != ROOM_WATCH_HOME) && stop;
         if (return_to_call) painted_talk_action = TALK_CONTROL_RETURN;
+        room_voice_view_t tab5_voice = room_voice_view(tab5_home_enabled && voice_home ? &voice : NULL, voice_held);
+        bool tab5_voice_owns_bar = tab5_home_enabled && voice_home && !canvas_active && !navigation &&
+            (voice_held || tab5_voice.capturing || tab5_voice.review || tab5_voice.split);
+        bool tab5_dual = tab5_home_enabled && voice_home && !canvas_active && !navigation &&
+            !tab5_voice_owns_bar && start && voice.state != ROOM_VOICE_UNAVAILABLE;
+        if (tab5_home_enabled) {
+            lv_obj_set_size(talk_pill, tab5_dual ? 464 : 640, 104);
+            lv_obj_align(talk_pill, LV_ALIGN_BOTTOM_MID, tab5_dual ? 248 : 0, -64);
+            lv_obj_set_style_bg_color(talk_pill, lv_color_hex(0xd45139), 0);
+            lv_obj_set_style_bg_opa(talk_pill, LV_OPA_COVER, 0);
+            lv_obj_set_style_radius(talk_pill, 20, 0);
+#if LV_FONT_MONTSERRAT_28
+            lv_obj_set_style_text_font(talk_pill_label, &lv_font_montserrat_28, 0);
+#endif
+        }
         const char *start_label = tab5_home_enabled ? "Talk to agent" : call_page ? "Start call" : "Start Talk";
         const char *stop_label = (tab5_home_enabled || call_page) ? "End call" : "Stop Talk";
         lv_label_set_text(talk_pill_label, return_to_call ? "Return to call" : start ? start_label : stop ? stop_label
@@ -1794,7 +1827,9 @@ static bool room_ui_render_locked(void)
         taskEXIT_CRITICAL(&state_mux);
         lv_obj_set_state(talk_pill, LV_STATE_DISABLED, !start && !stop);
         bool browsing_idle = watch_home_enabled && !call_page && !call_in_progress && facts.talk != ROOM_UI_TALK_STOPPING;
-        bool hidden = overlay || page == ROOM_WATCH_PHONE_SETUP || (voice_home && !canvas_active && !navigation) || browsing_idle ||
+        bool hidden = overlay || page == ROOM_WATCH_PHONE_SETUP ||
+            (watch_home_enabled && voice_home && !canvas_active && !navigation) ||
+            tab5_voice_owns_bar || browsing_idle ||
             (tab5_home_enabled && (canvas_active || (page != ROOM_WATCH_HOME && !call_page && !stop) ||
              (page == ROOM_WATCH_HOME && !start && !stop && facts.talk != ROOM_UI_TALK_STOPPING)));
         if (browsing_idle) {
@@ -2140,3 +2175,4 @@ bool room_ui_is_initialized(void)
 {
     return status_label != NULL;
 }
+

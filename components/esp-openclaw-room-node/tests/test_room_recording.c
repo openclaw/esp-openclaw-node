@@ -229,14 +229,17 @@ esp_audio_err_t esp_audio_enc_open(esp_audio_enc_config_t *cfg, esp_audio_enc_ha
     *handle = malloc(1); assert(*handle != NULL); ++codecs_open;
     return ESP_AUDIO_ERR_OK;
 }
+static atomic_int enc_frame_samples = 1;
 esp_audio_err_t esp_audio_enc_get_frame_size(esp_audio_enc_handle_t handle, int *in, int *out)
 {
-    assert(handle != NULL); *in = 2; *out = 1; return ESP_AUDIO_ERR_OK;
+    int frame = atomic_load(&enc_frame_samples);
+    assert(handle != NULL); *in = frame * 2; *out = frame; return ESP_AUDIO_ERR_OK;
 }
 esp_audio_err_t esp_audio_enc_process(esp_audio_enc_handle_t handle,
     esp_audio_enc_in_frame_t *in, esp_audio_enc_out_frame_t *out)
 {
-    assert(handle != NULL && in->len / 2 == out->len);
+    int frame = atomic_load(&enc_frame_samples);
+    assert(handle != NULL && in->len % (uint32_t)(frame * 2) == 0 && in->len / 2 == out->len);
     out->encoded_bytes = in->len / 2;
     for (uint32_t i = 0; i < out->encoded_bytes; ++i) out->buffer[i] = (uint8_t)((int16_t *)in->buffer)[i];
     return ESP_AUDIO_ERR_OK;
@@ -385,5 +388,14 @@ int main(void)
     assert(room_recording_start(&gate) == ESP_ERR_INVALID_STATE);
     discard(); assert(output_frees == freed + 1);
     puts("PASS allocation/codec/task failures release ownership and unconsumed drafts block replacement");
+
+    atomic_store(&enc_frame_samples, 160);
+    start();
+    room_recording_feed(pcm, 1024); /* 512 in -> 256 converted -> 160 encoded + 96 pending */
+    room_recording_stop(); join_worker();
+    assert(room_recording_take(&audio, &bytes) == ESP_OK && bytes == 320);
+    recording_host_free(audio);
+    atomic_store(&enc_frame_samples, 1);
+    puts("PASS 20ms G.711U frame buffering (esp_audio_codec 2.5+) encodes and flushes tail");
     return 0;
 }

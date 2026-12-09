@@ -636,6 +636,9 @@ static void refresh_voice(void)
     if (talk_target.selected && !talk_target.expired) {
         strlcpy(context.agent_id, talk_target.id, sizeof(context.agent_id));
         strlcpy(context.session_key, talk_target.session_key, sizeof(context.session_key));
+    } else if (!talk_target.expired) {
+        strlcpy(context.agent_id, "main", sizeof(context.agent_id));
+        strlcpy(context.session_key, "agent:main:main", sizeof(context.session_key));
     }
     context.reader = room_voice_draft_uses_reader();
     if (context.reader) {

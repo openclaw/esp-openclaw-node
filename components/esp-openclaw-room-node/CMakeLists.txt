@@ -27,6 +27,7 @@ idf_component_register(
         "room_tab5_ui.c"
         "room_live_talk.c"
         "room_voice_draft.c"
+        "room_voice_view.c"
         "room_text_composer.c"
         "room_handwriting.c"
         "room_handwriting_pad.c"

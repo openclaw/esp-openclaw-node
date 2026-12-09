@@ -2140,3 +2140,9 @@ bool room_ui_is_initialized(void)
 {
     return status_label != NULL;
 }
+
+bool esp_openclaw_room_node_key_input(uint32_t key)
+{
+    room_ui_show_face_hint(10000);
+    return room_text_composer_handle_key(key);
+}

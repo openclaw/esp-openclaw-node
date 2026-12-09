@@ -255,6 +255,59 @@ void room_text_composer_open(uint32_t value, const char *text)
     layout();
 }
 
+bool room_text_composer_handle_key(uint32_t key)
+{
+    if (root == NULL || lv_obj_has_flag(root, LV_OBJ_FLAG_HIDDEN) ||
+        is_current == NULL || !is_current() || !available) {
+        return false;
+    }
+    if (submitted) {
+        if (key == LV_KEY_ESC) {
+            submit(false, NULL);
+            return true;
+        }
+        return false;
+    }
+    if (reviewing) {
+        if (key == LV_KEY_ENTER) {
+            if (ready && lv_textarea_get_text(editor)[0] != '\0') {
+                submit(true, lv_textarea_get_text(editor));
+            }
+            return true;
+        }
+        if (key == LV_KEY_ESC || key == LV_KEY_BACKSPACE) {
+            reviewing = false;
+            ++epoch;
+            layout();
+            return true;
+        }
+        return false;
+    }
+    if (writing) writing = false;
+    if (key == LV_KEY_ESC) {
+        submit(false, NULL);
+        return true;
+    }
+    if (key == LV_KEY_ENTER) {
+        reviewing = true;
+    } else if (key == LV_KEY_BACKSPACE) {
+        lv_textarea_delete_char(editor);
+    } else if (key == LV_KEY_DEL) {
+        lv_textarea_delete_char_forward(editor);
+    } else if (key == LV_KEY_LEFT) {
+        lv_textarea_cursor_left(editor);
+    } else if (key == LV_KEY_RIGHT) {
+        lv_textarea_cursor_right(editor);
+    } else if (key >= 0x20 && key <= 0x7e) {
+        lv_textarea_add_char(editor, key);
+    } else {
+        return false;
+    }
+    ++epoch;
+    layout();
+    return true;
+}
+
 /* Presentation only: the textarea and queued Send retain the original UTF8.
  * Input is already produced by LVGL or the transcription boundary. */
 static bool render_review(void)

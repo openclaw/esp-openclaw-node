@@ -1769,7 +1769,13 @@ static void check_reader_composer(const char *path)
     room_ui_store_messaging(&access);
     room_ui_store_voice(&composer_draft); room_ui_refresh();
     assert(visible_watch_text("Review message") && !lv_obj_has_state(send, LV_STATE_DISABLED));
+#if LV_FONT_MONTSERRAT_28
+    assert(find_visible_text(panel, width >= 500
+        ? "A reviewed reply: caf\xc3\xa9 \\U0001F98A"
+        : "A reviewed reply: caf\\u00E9 \\U0001F98A") != NULL);
+#else
     assert(find_visible_text(panel, "A reviewed reply: caf\\u00E9 \\U0001F98A") != NULL);
+#endif
     assert(find_visible_fragment(panel, "Unicode escapes show") != NULL);
     assert(!visible_watch_text(LV_SYMBOL_WIFI " Wi-Fi    /    Connected"));
     if (path) { snprintf(output, sizeof(output), "%s-composer-review.ppm", path); write_frame(output); }

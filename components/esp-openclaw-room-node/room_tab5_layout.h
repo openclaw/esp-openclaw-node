@@ -2,6 +2,7 @@
 
 #include <string.h>
 #include "room_board.h"
+#include "room_tab5_fonts.h"
 #include "openclaw_reading.h"
 #include "openclaw_density.h"
 
@@ -17,10 +18,10 @@ static inline const lv_font_t *room_page_font(void)
 {
 #if LV_FONT_MONTSERRAT_36
     if (room_tab5_layout() && openclaw_reading_size() == OPENCLAW_READING_LARGE)
-        return &lv_font_montserrat_36;
+        return room_tab5_font_36();
 #endif
 #if LV_FONT_MONTSERRAT_28
-    if (room_tab5_layout()) return &lv_font_montserrat_28;
+    if (room_tab5_layout()) return room_tab5_font_28();
 #endif
     return openclaw_reading_font();
 }

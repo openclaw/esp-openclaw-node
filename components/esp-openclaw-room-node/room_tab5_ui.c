@@ -28,11 +28,7 @@ static void refresh_connection(lv_timer_t *timer)
 
 static const lv_font_t *body_font(void)
 {
-#if LV_FONT_MONTSERRAT_28
-    return &lv_font_montserrat_28;
-#else
-    return &lv_font_montserrat_14;
-#endif
+    return room_tab5_font_28();
 }
 
 static lv_obj_t *label(lv_obj_t *parent, const char *text, int x, int y, int width)

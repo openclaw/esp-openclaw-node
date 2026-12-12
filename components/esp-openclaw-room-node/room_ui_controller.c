@@ -696,7 +696,8 @@ static void watch_navigation_input(lv_event_t *event, room_watch_page_t page)
     bool brightness_action = page == ROOM_WATCH_DIMMER || page == ROOM_WATCH_BRIGHTER;
     bool reading_action = page == ROOM_WATCH_TEXT_STANDARD || page == ROOM_WATCH_TEXT_LARGE;
     bool density_action = page == ROOM_WATCH_COMPACT || page == ROOM_WATCH_COMFORTABLE;
-    if ((brightness_action && watch_page != ROOM_WATCH_BRIGHTNESS) ||
+    if ((page == ROOM_WATCH_TRANSCRIPT && (!tab5_home_enabled || watch_page != ROOM_WATCH_DISPLAY)) ||
+        (brightness_action && watch_page != ROOM_WATCH_BRIGHTNESS) ||
         (reading_action && watch_page != ROOM_WATCH_READING) ||
         (density_action && watch_page != ROOM_WATCH_DENSITY)) {
         taskEXIT_CRITICAL(&state_mux);
@@ -710,7 +711,10 @@ static void watch_navigation_input(lv_event_t *event, room_watch_page_t page)
     taskEXIT_CRITICAL(&state_mux);
     if (wake) { room_ui_show_face_hint(10000); return; }
     if (!activate) return;
-    if (density_action) {
+    if (page == ROOM_WATCH_TRANSCRIPT) {
+        room_live_talk_toggle_transcript();
+        room_ui_refresh();
+    } else if (density_action) {
         openclaw_density_set(page == ROOM_WATCH_COMFORTABLE ? OPENCLAW_DENSITY_COMFORTABLE : OPENCLAW_DENSITY_COMPACT);
         room_ui_refresh();
     } else if (reading_action) {

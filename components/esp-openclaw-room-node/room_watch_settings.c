@@ -1,4 +1,5 @@
 #include "room_watch_settings.h"
+#include "room_live_talk.h"
 #include "openclaw_preferences.h"
 
 #include <stdint.h>
@@ -8,7 +9,7 @@
 #include "room_tab5_layout.h"
 
 static lv_obj_t *root, *heading, *back, *list;
-static lv_obj_t *rows[6], *level, *detail, *adjust[2], *display_rows[3], *reading_rows[2], *density_rows[2];
+static lv_obj_t *rows[6], *level, *detail, *adjust[2], *display_rows[4], *reading_rows[2], *density_rows[2];
 static lv_obj_t *messaging_status, *messaging_detail, *messaging_action;
 static lv_obj_t *help_list, *help_rows[4], *help_body, *help_text;
 static lv_obj_t *native_detail;
@@ -171,7 +172,9 @@ void room_watch_settings_create(lv_obj_t *parent, lv_event_cb_t handler, lv_even
     display_rows[1] = button(LV_SYMBOL_LIST "  Reading text", 26, 184, 316, ROOM_WATCH_READING, handler);
     display_rows[2] = button(LV_SYMBOL_LIST "  List spacing", 26, 248, 316, ROOM_WATCH_DENSITY, handler);
     for (unsigned i = 0; i < 6; ++i) lv_obj_set_parent(rows[i], list);
-    for (unsigned i = 0; i < 3; ++i) lv_obj_set_parent(display_rows[i], list);
+    bool tab5 = room_tab5_layout();
+    if (tab5) display_rows[3] = button("Show transcript", 26, 312, 316, ROOM_WATCH_TRANSCRIPT, handler);
+    for (unsigned i = 0; i < (tab5 ? 4U : 3U); ++i) lv_obj_set_parent(display_rows[i], list);
     density_rows[0] = button("Compact", 26, 184, 316, ROOM_WATCH_COMPACT, handler);
     density_rows[1] = button("Comfortable", 26, 248, 316, ROOM_WATCH_COMFORTABLE, handler);
     reading_rows[0] = button("Standard", 26, 184, 316, ROOM_WATCH_TEXT_STANDARD, handler);
@@ -271,7 +274,14 @@ void room_watch_settings_render(room_watch_page_t page, room_watch_page_t parent
         lv_obj_set_height(rows[i], row_height);
         if (tab5) { room_tab5_button(rows[i], 0, (int)i * row_step, 960); lv_obj_set_height(rows[i], row_height); }
     }
-    for (unsigned i = 0; i < 3; ++i) {
+    if (tab5) {
+        bool shown = room_live_talk_shows_transcript();
+        bool saved = openclaw_preferences_saved(OPENCLAW_PREFERENCE_TRANSCRIPT);
+        lv_label_set_text_static(lv_obj_get_child(display_rows[3], 0),
+            shown ? (saved ? LV_SYMBOL_LIST "  Show transcript: On" : LV_SYMBOL_LIST "  Show transcript: On (not saved)") :
+                    (saved ? LV_SYMBOL_LIST "  Show transcript: Off" : LV_SYMBOL_LIST "  Show transcript: Off (not saved)"));
+    }
+    for (unsigned i = 0; i < (tab5 ? 4U : 3U); ++i) {
         lv_obj_set_hidden(display_rows[i], !display);
         lv_obj_set_pos(display_rows[i], 0, (int)i * row_step);
         lv_obj_set_height(display_rows[i], row_height);
@@ -362,7 +372,7 @@ void room_watch_settings_render(room_watch_page_t page, room_watch_page_t parent
     }
     lv_obj_t *buttons[] = {back, rows[0], rows[1], rows[2], rows[3], rows[4], rows[5],
         help_rows[0], help_rows[1], help_rows[2], help_rows[3],
-        display_rows[0], display_rows[1], display_rows[2], reading_rows[0], reading_rows[1],
+        display_rows[0], display_rows[1], display_rows[2], tab5 ? display_rows[3] : NULL, reading_rows[0], reading_rows[1],
         density_rows[0], density_rows[1], adjust[0], adjust[1], messaging_action};
     const lv_font_t *font = room_page_font();
     if (tab5) {
@@ -373,6 +383,7 @@ void room_watch_settings_render(room_watch_page_t page, room_watch_page_t parent
         lv_obj_set_style_text_color(messaging_detail, lv_color_hex(0xb1aaa0), 0);
     }
     for (unsigned i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
+        if (!buttons[i]) continue;
         lv_obj_t *text = lv_obj_get_child(buttons[i], 0);
         lv_obj_set_style_text_font(text, font, 0);
         if (tab5) lv_obj_align(text, LV_ALIGN_LEFT_MID, 24, 0);

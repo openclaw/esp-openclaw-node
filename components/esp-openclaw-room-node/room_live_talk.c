@@ -1,15 +1,30 @@
 #include "room_live_talk.h"
+#include "openclaw_preferences.h"
 
 #include <stdio.h>
 #include <string.h>
 #include "openclaw_reading.h"
 
 static lv_obj_t *root, *heading, *body, *text;
-static bool tablet;
+
+static bool tablet, show_transcript = true;
+
+bool room_live_talk_shows_transcript(void)
+{
+    return show_transcript;
+}
+
+void room_live_talk_toggle_transcript(void)
+{
+    if (!tablet) return;
+    show_transcript = !show_transcript;
+    (void)openclaw_preferences_save(OPENCLAW_PREFERENCE_TRANSCRIPT, show_transcript);
+}
 
 void room_live_talk_create(lv_obj_t *parent, bool wide)
 {
     tablet = wide;
+    show_transcript = !wide || openclaw_preferences_load(OPENCLAW_PREFERENCE_TRANSCRIPT, 1);
     root = lv_obj_create(parent);
     lv_obj_remove_style_all(root);
     lv_obj_set_pos(root, wide ? 160 : 26, wide ? 184 : 104);
@@ -53,7 +68,9 @@ void room_live_talk_render(const esp_openclaw_talk_snapshot_t *view, bool hidden
         view->phase == ESP_OPENCLAW_TALK_SPEAKING ? "Agent speaking" :
         view->phase == ESP_OPENCLAW_TALK_THINKING ? "Thinking" :
         view->phase == ESP_OPENCLAW_TALK_ERROR ? "Conversation interrupted" : "Listening";
-    lv_label_set_text(heading, state);
+    if (strcmp(lv_label_get_text(heading), state) != 0) lv_label_set_text(heading, state);
+    lv_obj_set_hidden(body, !show_transcript);
+    if (!show_transcript) return;
     static char transcript[2 * ESP_OPENCLAW_TALK_TEXT_BYTES + 160];
     snprintf(transcript, sizeof(transcript), "%s%s%s%s%s%s%s%s",
         view->user_text[0] ? view->user_final ? "You" : "You (partial)" : "",

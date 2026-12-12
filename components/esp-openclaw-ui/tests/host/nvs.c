@@ -5,11 +5,11 @@
 
 const char *fake_nvs_path;
 esp_err_t fake_nvs_open_error, fake_nvs_write_error, fake_nvs_commit_error;
-static uint8_t saved[6], pending[6];
+static uint8_t saved[8], pending[8];
 static unsigned index_for(const char *key)
 {
-    const char *keys[] = {"reading", "density", "brightness"};
-    for (unsigned i = 0; i < 3; ++i) if (strcmp(keys[i], key) == 0) return i;
+    const char *keys[] = {"reading", "density", "brightness", "transcript"};
+    for (unsigned i = 0; i < 4; ++i) if (strcmp(keys[i], key) == 0) return i;
     assert(!"unexpected preference key");
     return 0;
 }
@@ -29,7 +29,7 @@ esp_err_t nvs_get_u8(nvs_handle_t handle, const char *key, uint8_t *value)
 {
     assert(handle == 1 || handle == 2);
     unsigned i = index_for(key);
-    if (!saved[i + 3]) return ESP_ERR_NVS_NOT_FOUND;
+    if (!saved[i + 4]) return ESP_ERR_NVS_NOT_FOUND;
     *value = saved[i];
     return ESP_OK;
 }
@@ -38,7 +38,7 @@ esp_err_t nvs_set_u8(nvs_handle_t handle, const char *key, uint8_t value)
     assert(handle == 2);
     if (fake_nvs_write_error) return fake_nvs_write_error;
     unsigned i = index_for(key);
-    pending[i] = value; pending[i + 3] = 1;
+    pending[i] = value; pending[i + 4] = 1;
     return ESP_OK;
 }
 esp_err_t nvs_commit(nvs_handle_t handle)

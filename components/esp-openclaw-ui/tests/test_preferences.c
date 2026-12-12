@@ -10,6 +10,8 @@ int main(int argc, char **argv)
     assert(argc == 3);
     fake_nvs_path = argv[2];
     if (strcmp(argv[1], "write") == 0) {
+        assert(openclaw_preferences_load(OPENCLAW_PREFERENCE_TRANSCRIPT, 1) == 1);
+        assert(openclaw_preferences_save(OPENCLAW_PREFERENCE_TRANSCRIPT, 0) == ESP_OK);
         assert(openclaw_reading_size() == OPENCLAW_READING_STANDARD);
         assert(openclaw_density() == OPENCLAW_DENSITY_COMPACT);
         assert(openclaw_preferences_load(OPENCLAW_PREFERENCE_BRIGHTNESS, 65) == 65);
@@ -18,6 +20,7 @@ int main(int argc, char **argv)
         assert(openclaw_density_set(OPENCLAW_DENSITY_COMFORTABLE));
         assert(openclaw_preferences_save(OPENCLAW_PREFERENCE_BRIGHTNESS, 35) == ESP_OK);
     } else if (strcmp(argv[1], "reboot") == 0) {
+        assert(openclaw_preferences_load(OPENCLAW_PREFERENCE_TRANSCRIPT, 1) == 0);
         assert(openclaw_reading_size() == OPENCLAW_READING_LARGE);
         assert(openclaw_density() == OPENCLAW_DENSITY_COMFORTABLE);
         assert(openclaw_preferences_load(OPENCLAW_PREFERENCE_BRIGHTNESS, 65) == 35);

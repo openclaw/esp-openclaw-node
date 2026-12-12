@@ -19,6 +19,7 @@ keeps the backlight dimly lit and consumes more idle power. The home is a
 status surface, not evidence that touch, camera, networking or Talk has been
 qualified on a particular board.
 
+Tab5 uses the PSRAM-enabled system heap instead of LVGL's private 64 KiB pool.
 The 1.8-inch Watch allocates LVGL objects, styles, and render data in PSRAM.
 This preserves internal RAM for the radio and task stacks as menus grow; other
 boards retain their configured LVGL allocator.

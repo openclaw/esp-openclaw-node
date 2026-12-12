@@ -172,6 +172,7 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_tab5_camera_diagnostics.py' -v
           python3 -m unittest discover -s scripts/tests -p 'test_tab5_display_allocation.py' -v
           python3 -m unittest discover -s scripts/tests -p 'test_tab5_allocation_diagnostics.py' -v
+          python3 -m unittest discover -s scripts/tests -p 'test_tab5_lvgl_heap.py' -v
 
       - name: Build
         uses: espressif/esp-idf-ci-action@9d38657f3d789ca759b2b37aaf5ceffbc42c4f0d # v1
@@ -191,6 +192,7 @@ jobs:
             fi &&
             idf.py -D SDKCONFIG_DEFAULTS="${{ matrix.sdkconfig_defaults || 'sdkconfig.defaults' }}" reconfigure &&
             if [ "${{ matrix.name }}" = "m5stack-tab5-room-node" ]; then
+              TAB5_SDKCONFIG=sdkconfig python3 ../../scripts/tests/test_tab5_lvgl_heap.py &&
               python3 ../../scripts/tab5_sdio_diagnostics.py \
                 --project-path . --component-path managed_components/espressif__esp_hosted --build-path build --psram-rx &&
               python3 ../../scripts/tab5_camera_compat.py --idf-path "$IDF_PATH" \

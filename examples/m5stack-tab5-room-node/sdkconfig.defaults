@@ -59,4 +59,9 @@ CONFIG_LV_FONT_MONTSERRAT_20=y
 CONFIG_LV_FONT_MONTSERRAT_28=y
 CONFIG_LV_FONT_MONTSERRAT_36=y
 CONFIG_LV_USE_SNAPSHOT=y
+# The full room UI outgrows LVGL's builtin 64 KiB pool: object creation fails
+# and the software renderer dereferences a NULL radius mask (Load access fault
+# in lv_draw_mask_radius). Use the system heap so large LVGL allocations land
+# in the 32 MiB PSRAM pool.
+CONFIG_LV_USE_CLIB_MALLOC=y
 CONFIG_ESP_OPENCLAW_NODE_MAX_COMMANDS=48

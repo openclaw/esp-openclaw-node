@@ -76,12 +76,28 @@ static void finish_recording(uint8_t *audio, size_t bytes)
     xSemaphoreGive(owner_gate);
 }
 
+static bool encode_g711_frame(esp_audio_enc_handle_t encoder, const int16_t *pcm,
+    size_t samples, uint8_t *audio, size_t *bytes)
+{
+    esp_audio_enc_in_frame_t input = {.buffer = (uint8_t *)pcm, .len = (uint32_t)(samples * sizeof(*pcm))};
+    esp_audio_enc_out_frame_t output = {.buffer = audio + *bytes, .len = (uint32_t)samples};
+    if (esp_audio_enc_process(encoder, &input, &output) != ESP_AUDIO_ERR_OK ||
+        output.encoded_bytes != samples) {
+        return false;
+    }
+    *bytes += output.encoded_bytes;
+    return true;
+}
+
 static void recording_task(void *arg)
 {
     (void)arg;
     uint8_t *audio = heap_caps_malloc(MAX_AUDIO_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     int16_t *converted = NULL;
+    int16_t *pending = NULL;
     size_t bytes = 0;
+    size_t frame_samples = 1;
+    size_t pending_samples = 0;
     esp_ae_rate_cvt_handle_t converter = NULL;
     esp_audio_enc_handle_t encoder = NULL;
     esp_ae_rate_cvt_cfg_t rate = {
@@ -101,10 +117,16 @@ static void recording_task(void *arg)
                capacity == 0 || capacity > MAX_OUTPUT_SAMPLES ||
                esp_audio_enc_open(&config, &encoder) != ESP_AUDIO_ERR_OK ||
                esp_audio_enc_get_frame_size(encoder, &in_size, &out_size) != ESP_AUDIO_ERR_OK ||
-               in_size != sizeof(int16_t) || out_size != 1) {
+               in_size <= 0 || out_size <= 0 || (in_size % (int)sizeof(int16_t)) != 0 ||
+               out_size != in_size / (int)sizeof(int16_t) || (size_t)out_size > MAX_OUTPUT_SAMPLES) {
         fail_recording(ROOM_RECORDING_ERROR_CODEC);
-    } else if ((converted = malloc(capacity * sizeof(*converted))) == NULL) {
-        fail_recording(ROOM_RECORDING_ERROR_MEMORY);
+    } else {
+        frame_samples = (size_t)out_size;
+        converted = malloc(capacity * sizeof(*converted));
+        if (frame_samples > 1) pending = malloc(frame_samples * sizeof(*pending));
+        if (converted == NULL || (frame_samples > 1 && pending == NULL)) {
+            fail_recording(ROOM_RECORDING_ERROR_MEMORY);
+        }
     }
     int64_t started = esp_timer_get_time();
     int64_t last_frame = started;
@@ -142,24 +164,56 @@ static void recording_task(void *arg)
             fail_recording(ROOM_RECORDING_ERROR_CODEC);
             continue;
         }
-        if (samples > MAX_AUDIO_BYTES - bytes) samples = MAX_AUDIO_BYTES - bytes;
-        if (samples != 0) {
-            esp_audio_enc_in_frame_t input = {.buffer = (uint8_t *)converted, .len = samples * sizeof(*converted)};
-            esp_audio_enc_out_frame_t output = {.buffer = audio + bytes, .len = samples};
-            if (esp_audio_enc_process(encoder, &input, &output) != ESP_AUDIO_ERR_OK ||
-                output.encoded_bytes != samples) {
-                fail_recording(ROOM_RECORDING_ERROR_CODEC);
-                continue;
+        if (frame_samples == 1) {
+            if (samples > MAX_AUDIO_BYTES - bytes) samples = MAX_AUDIO_BYTES - bytes;
+            if (samples != 0) {
+                if (!encode_g711_frame(encoder, converted, samples, audio, &bytes)) {
+                    fail_recording(ROOM_RECORDING_ERROR_CODEC);
+                    continue;
+                }
+                taskENTER_CRITICAL(&recording_mux);
+                snapshot.audio_bytes = bytes;
+                taskEXIT_CRITICAL(&recording_mux);
             }
-            bytes += output.encoded_bytes;
+            if (bytes == MAX_AUDIO_BYTES) room_recording_stop();
+        } else {
+            size_t offset = 0;
+            bool failed = false;
+            while (offset < samples && MAX_AUDIO_BYTES - bytes >= frame_samples) {
+                size_t take = frame_samples - pending_samples;
+                if (take > samples - offset) take = samples - offset;
+                memcpy(pending + pending_samples, converted + offset, take * sizeof(*pending));
+                pending_samples += take;
+                offset += take;
+                if (pending_samples == frame_samples) {
+                    if (!encode_g711_frame(encoder, pending, frame_samples, audio, &bytes)) {
+                        fail_recording(ROOM_RECORDING_ERROR_CODEC);
+                        failed = true;
+                        break;
+                    }
+                    pending_samples = 0;
+                }
+            }
+            if (failed) continue;
             taskENTER_CRITICAL(&recording_mux);
             snapshot.audio_bytes = bytes;
             taskEXIT_CRITICAL(&recording_mux);
+            if (MAX_AUDIO_BYTES - bytes < frame_samples) room_recording_stop();
         }
-        if (bytes == MAX_AUDIO_BYTES) room_recording_stop();
+    }
+    taskENTER_CRITICAL(&recording_mux);
+    bool flush_tail = !canceled && snapshot.error == ROOM_RECORDING_ERROR_NONE;
+    taskEXIT_CRITICAL(&recording_mux);
+    if (flush_tail && encoder != NULL && pending != NULL && pending_samples > 0 &&
+        MAX_AUDIO_BYTES - bytes >= frame_samples) {
+        memset(pending + pending_samples, 0, (frame_samples - pending_samples) * sizeof(*pending));
+        if (!encode_g711_frame(encoder, pending, frame_samples, audio, &bytes)) {
+            fail_recording(ROOM_RECORDING_ERROR_CODEC);
+        }
     }
     if (encoder != NULL) esp_audio_enc_close(encoder);
     if (converter != NULL) esp_ae_rate_cvt_close(converter);
+    free(pending);
     free(converted);
     finish_recording(audio, bytes);
     vTaskDeleteWithCaps(NULL);

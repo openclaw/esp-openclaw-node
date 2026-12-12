@@ -449,6 +449,10 @@ connection intact; another read waits for the outstanding callback to finish.
 
 ### Tab5 settings
 
+On Tab5, **Settings → Display → Show transcript** switches between the live text
+and a status-only call screen. The preference defaults to On and survives restart.
+It does not disable speech recognition or change Gateway history.
+
 On the Tab5, **Menu → Settings** exposes Display, Connection, USB setup,
 Messaging, and Help in the native 1280 × 720 landscape layout. Controls are
 at least 96 native pixels high (about 8.3 mm on the nominal display); reading

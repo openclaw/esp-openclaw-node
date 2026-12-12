@@ -3,12 +3,13 @@
 #include <stdint.h>
 #include "nvs.h"
 
-static const char *const keys[] = {"reading", "density", "brightness"};
+static const char *const keys[] = {"reading", "density", "brightness", "transcript"};
 static esp_err_t errors[OPENCLAW_PREFERENCE_COUNT];
 
 static bool valid(openclaw_preference_t preference, int value)
 {
     switch (preference) {
+    case OPENCLAW_PREFERENCE_TRANSCRIPT:
     case OPENCLAW_PREFERENCE_READING:
     case OPENCLAW_PREFERENCE_DENSITY: return value >= 0 && value <= 1;
     case OPENCLAW_PREFERENCE_BRIGHTNESS: return value >= 10 && value <= 100;

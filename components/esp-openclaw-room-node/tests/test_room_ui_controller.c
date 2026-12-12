@@ -1,5 +1,7 @@
 #include "nvs.h"
 #include <assert.h>
+#include "room_live_talk.h"
+#include "openclaw_preferences.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -3431,6 +3433,16 @@ static void check_watch_help(const char *path)
 
 static void check_live_talk(const char *path)
 {
+    if (width == 1280) {
+        assert(room_ui_watch_menu("display") == ESP_OK);
+        click_talk(lv_obj_get_parent(find_visible_text(lv_layer_top(), LV_SYMBOL_LIST "  Show transcript: On")));
+        assert(!room_live_talk_shows_transcript());
+        if (path) { char output[1024]; snprintf(output, sizeof(output), "%s-transcript-menu.ppm", path); write_frame(output); }
+        assert(openclaw_preferences_load(OPENCLAW_PREFERENCE_TRANSCRIPT, 1) == 0);
+        click_talk(lv_obj_get_parent(find_visible_text(lv_layer_top(), LV_SYMBOL_LIST "  Show transcript: Off")));
+        assert(room_live_talk_shows_transcript());
+        assert(room_ui_watch_menu("home") == ESP_OK);
+    }
     room_ui_facts_t facts = {.wifi = ROOM_UI_WIFI_CONNECTED,
         .gateway = ROOM_UI_GATEWAY_CONNECTED, .talk = ROOM_UI_TALK_ACTIVE};
     room_ui_store_facts(&facts);
@@ -3445,6 +3457,16 @@ static void check_live_talk(const char *path)
     if (width == 1280) {
         lv_obj_t *end = find_visible_text(lv_layer_top(), "End call");
         assert(end != NULL && lv_obj_get_style_text_font(end, 0) == &lv_font_montserrat_28);
+        if (path) { char output[1024]; snprintf(output, sizeof(output), "%s-transcript-on.ppm", path); write_frame(output); }
+        room_live_talk_toggle_transcript();
+        room_ui_refresh();
+        assert(!find_visible_fragment(lv_layer_top(), "You (partial)"));
+        if (path) { char output[1024]; snprintf(output, sizeof(output), "%s-transcript-off.ppm", path); write_frame(output); }
+        assert(find_visible_text(lv_layer_top(), "Listening"));
+        assert(find_visible_text(lv_layer_top(), "End call"));
+        room_live_talk_toggle_transcript();
+        room_ui_refresh();
+        assert(find_visible_fragment(lv_layer_top(), "You (partial)"));
         openclaw_reading_set_size(OPENCLAW_READING_LARGE);
         room_ui_refresh();
         assert(lv_obj_get_style_text_font(find_visible_text(lv_layer_top(), "Listening"), 0) == &lv_font_montserrat_36);

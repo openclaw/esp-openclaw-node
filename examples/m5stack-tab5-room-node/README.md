@@ -13,6 +13,13 @@ idf.py reconfigure
 idf.py build
 ```
 
+LVGL uses the system heap, with larger allocations eligible for PSRAM. The
+full room UI exceeds LVGL's default 64 KiB private pool. Existing build trees
+must also select `CONFIG_LV_USE_CLIB_MALLOC=y` in `idf.py menuconfig`; defaults
+do not override a previously saved allocator choice. CI verifies the resolved
+`sdkconfig` as well as the checked-in defaults. Host tests and firmware builds
+do not replace a physical boot and display check on the installed board.
+
 ### Isolated SDK compatibility patch
 
 Tab5 CI applies `patches/esp-idf/tab5-spm-stack-sanity.patch` to SDK commit

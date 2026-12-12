@@ -1,11 +1,12 @@
 """Keep Tab5 LVGL allocations off the builtin pool that crash-looped the room UI."""
 
+import os
 from pathlib import Path
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULTS = ROOT / "examples/m5stack-tab5-room-node/sdkconfig.defaults"
+DEFAULTS = Path(os.environ.get("TAB5_SDKCONFIG", ROOT / "examples/m5stack-tab5-room-node/sdkconfig.defaults"))
 
 
 def settings(text):

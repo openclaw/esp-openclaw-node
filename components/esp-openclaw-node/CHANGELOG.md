@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Use the PSRAM-enabled system heap for Tab5 LVGL allocations to avoid exhausting its default private pool during room UI startup; verify the resolved firmware allocator in CI. Thanks @barbarhan (#278).
+
+- Bound reader-test fixture formatting before advancing buffer offsets, and refresh CodeQL and artifact-upload actions.
+
 - Define application-managed private-CA endpoint recovery, separating operator reprovisioning from saved-token migration and transactional rollback. Thanks @DonnieFi (#236).
 
 - Document private-CA trust configuration, staged CA replacement, and the current limits of saved-token endpoint migration and rollback.

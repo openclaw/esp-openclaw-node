@@ -11,6 +11,17 @@
 #include "freertos/task.h"
 #include "esp_timer.h"
 
+static size_t append_fixture(char *buffer, size_t capacity, size_t used, const char *format, ...)
+{
+    assert(used < capacity);
+    va_list args;
+    va_start(args, format);
+    int written = vsnprintf(buffer + used, capacity - used, format, args);
+    va_end(args);
+    assert(written >= 0 && (size_t)written < capacity - used);
+    return used + (size_t)written;
+}
+
 static unsigned device_timeouts;
 static size_t json_allocated, json_peak, json_alloc_calls, json_fail_after = SIZE_MAX;
 typedef union { max_align_t alignment; size_t bytes; } json_allocation_t;
@@ -787,17 +798,17 @@ int main(int argc, char **argv) {
     /* Full inventory DOMs exceed this budget; one node at a time fits. */
     char inventory[20000], padding[701];
     memset(padding, 'x', sizeof(padding) - 1); padding[sizeof(padding) - 1] = '\0';
-    size_t used = (size_t)snprintf(inventory, sizeof(inventory), "{\"nodes\":[");
+    size_t used = append_fixture(inventory, sizeof(inventory), 0, "{\"nodes\":[");
     for (unsigned n = 0; n < 10; ++n) {
-        used += (size_t)snprintf(inventory + used, sizeof(inventory) - used,
+        used = append_fixture(inventory, sizeof(inventory), used,
             "%s{\"nodeId\":\"node-%u\",\"displayName\":\"Display %u\",\"modelIdentifier\":\"lilygo-t-embed\","
             "\"connected\":true,\"paired\":true,\"commands\":[\"display.show\",\"display.status\"],\"extra\":[", n ? "," : "", n, n);
         for (unsigned k = 0; k < 12; ++k)
-            used += (size_t)snprintf(inventory + used, sizeof(inventory) - used,
+            used = append_fixture(inventory, sizeof(inventory), used,
                 "%s{\"name\":\"ignored\",\"value\":123}", k ? "," : "");
-        used += (size_t)snprintf(inventory + used, sizeof(inventory) - used, "],\"padding\":\"%s\"}", padding);
+        used = append_fixture(inventory, sizeof(inventory), used, "],\"padding\":\"%s\"}", padding);
     }
-    used += (size_t)snprintf(inventory + used, sizeof(inventory) - used, "]}");
+    used = append_fixture(inventory, sizeof(inventory), used, "]}");
     assert(used < sizeof(inventory));
     cJSON_Hooks json_hooks = {.malloc_fn = limited_json_malloc, .free_fn = limited_json_free};
     cJSON_InitHooks(&json_hooks);
@@ -893,11 +904,11 @@ int main(int argc, char **argv) {
         assert(devices.state == ESP_OPENCLAW_DEVICES_ERROR && devices.count == 0);
     }
     for (unsigned count = 0; count <= 17; count += count == 0 ? 16 : 1) {
-        used = (size_t)snprintf(inventory, sizeof(inventory), "{\"nodes\":[");
+        used = append_fixture(inventory, sizeof(inventory), 0, "{\"nodes\":[");
         for (unsigned n = 0; n < count; ++n)
-            used += (size_t)snprintf(inventory + used, sizeof(inventory) - used,
+            used = append_fixture(inventory, sizeof(inventory), used,
                 "%s{\"nodeId\":\"node-%u\"}", n ? "," : "", n);
-        snprintf(inventory + used, sizeof(inventory) - used, "]}");
+        append_fixture(inventory, sizeof(inventory), used, "]}");
         assert(esp_openclaw_reader_devices_refresh() == ESP_OK); step();
         respond_devices(inventory); step();
         esp_openclaw_reader_devices_copy(&devices);
@@ -906,7 +917,7 @@ int main(int argc, char **argv) {
         assert(devices.count == (count <= 16 ? count : 0));
     }
     for (unsigned depth = 16; depth <= 17; ++depth) {
-        used = (size_t)snprintf(inventory, sizeof(inventory), "{\"nodes\":[{\"nodeId\":\"depth\"}],\"extra\":");
+        used = append_fixture(inventory, sizeof(inventory), 0, "{\"nodes\":[{\"nodeId\":\"depth\"}],\"extra\":");
         for (unsigned i = 1; i < depth; ++i) inventory[used++] = '[';
         inventory[used++] = '0';
         for (unsigned i = 1; i < depth; ++i) inventory[used++] = ']';

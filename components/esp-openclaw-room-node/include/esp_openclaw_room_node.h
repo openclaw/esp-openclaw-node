@@ -19,6 +19,10 @@ extern "C" {
  * true consumes the board's normal toggle; keep sampling at board cadence. */
 bool esp_openclaw_room_node_boot_sample(bool pressed);
 
+/* Deliver a hardware keyboard event (LVGL key code or printable ASCII) under
+ * the display lock. Returns true when consumed by the active text composer. */
+bool esp_openclaw_room_node_key_input(uint32_t key);
+
 typedef struct {
     lv_display_t *(*start)(void *ctx);
     esp_err_t (*setup_local_input)(void *ctx, void (*toggle_view)(void));

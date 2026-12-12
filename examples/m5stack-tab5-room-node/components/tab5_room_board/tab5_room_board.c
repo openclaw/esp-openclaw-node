@@ -45,6 +45,15 @@
 #define PANEL_RESET_DELAY_MS 100
 #define TOUCH_STARTUP_DELAY_MS 500
 #define PI4IOE5V6408_OUTPUT_REGISTER 0x05
+#define TAB5_CHG_EN_PIN IO_EXPANDER_PIN_NUM_7
+#define TAB5_KBD_I2C_PORT I2C_NUM_0
+#define TAB5_KBD_SDA_GPIO GPIO_NUM_0
+#define TAB5_KBD_SCL_GPIO GPIO_NUM_1
+#define TAB5_KBD_ADDRESS 0x6D
+#define TAB5_KBD_REG_MODE 0x10
+#define TAB5_KBD_REG_CHAR_LEN 0x40
+#define TAB5_KBD_REG_CHAR_DATA 0x50
+#define TAB5_KBD_MODE_CHAR 0x02
 #define INA226_ADDRESS 0x41
 #define RX8130_ADDRESS 0x32
 #define CAMERA_SENSOR_WIDTH 1280U
@@ -95,6 +104,115 @@ static esp_err_t rs485_status = ESP_ERR_NOT_SUPPORTED;
 #endif
 static i2c_master_dev_handle_t ina226;
 static i2c_master_dev_handle_t rx8130;
+static i2c_master_bus_handle_t kbd_bus;
+static i2c_master_dev_handle_t kbd_dev;
+
+static esp_err_t read_registers(
+    i2c_master_dev_handle_t device,
+    uint8_t reg,
+    uint8_t *data,
+    size_t len);
+
+static void dispatch_tab5_kbd_string(const char *str, size_t len)
+{
+    size_t slen = strnlen(str, len);
+    if (slen == 0) return;
+    uint32_t single = 0;
+    if ((slen == 1 && (str[0] == '\b' || str[0] == 0x7f)) ||
+        strcasecmp(str, "backspace") == 0 || strcasecmp(str, "bksp") == 0 || strcasecmp(str, "bs") == 0) {
+        single = LV_KEY_BACKSPACE;
+    } else if ((slen == 1 && (str[0] == '\n' || str[0] == '\r')) ||
+               strcasecmp(str, "enter") == 0 || strcasecmp(str, "return") == 0 || strcasecmp(str, "ret") == 0) {
+        single = LV_KEY_ENTER;
+    } else if ((slen == 1 && str[0] == 0x1b) ||
+               strcasecmp(str, "esc") == 0 || strcasecmp(str, "escape") == 0) {
+        single = LV_KEY_ESC;
+    } else if (strcasecmp(str, "space") == 0 || strcasecmp(str, "spc") == 0 ||
+               (slen == 1 && str[0] == '\t') || strcasecmp(str, "tab") == 0) {
+        single = ' ';
+    } else if (strcasecmp(str, "left") == 0) {
+        single = LV_KEY_LEFT;
+    } else if (strcasecmp(str, "right") == 0) {
+        single = LV_KEY_RIGHT;
+    } else if (strcasecmp(str, "del") == 0 || strcasecmp(str, "delete") == 0) {
+        single = LV_KEY_DEL;
+    } else if (slen == 1) {
+        unsigned char c = (unsigned char)str[0];
+        if (c >= 0x20 && c <= 0x7e) {
+            single = (uint32_t)c;
+        }
+    }
+    /* Ignore multi-character non-mapped key names (e.g. shift, ctrl, alt, fn, caps, up, down). */
+    if (single == 0) return;
+    if (!bsp_display_lock(50)) return;
+    esp_openclaw_room_node_key_input(single);
+    bsp_display_unlock();
+}
+
+static void tab5_kbd_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        uint8_t len = 0;
+        if (read_registers(kbd_dev, TAB5_KBD_REG_CHAR_LEN, &len, 1) == ESP_OK) {
+            while (len > 0 && len <= 16) {
+                uint8_t payload[18] = {0};
+                if (read_registers(kbd_dev, TAB5_KBD_REG_CHAR_DATA, payload, (size_t)len + 1) != ESP_OK) {
+                    break;
+                }
+                char text[17] = {0};
+                memcpy(text, payload + 1, len);
+                text[len] = '\0';
+                dispatch_tab5_kbd_string(text, len);
+                len = 0;
+                if (read_registers(kbd_dev, TAB5_KBD_REG_CHAR_LEN, &len, 1) != ESP_OK) {
+                    break;
+                }
+            }
+        }
+        vTaskDelay(pdMS_TO_TICKS(25));
+    }
+}
+
+static void start_tab5_keyboard(void)
+{
+    const i2c_master_bus_config_t bus_cfg = {
+        .i2c_port = TAB5_KBD_I2C_PORT,
+        .sda_io_num = TAB5_KBD_SDA_GPIO,
+        .scl_io_num = TAB5_KBD_SCL_GPIO,
+        .clk_source = I2C_CLK_SRC_DEFAULT,
+        .glitch_ignore_cnt = 7,
+        .flags.enable_internal_pullup = true,
+    };
+    if (i2c_new_master_bus(&bus_cfg, &kbd_bus) != ESP_OK) {
+        ESP_LOGW(TAG, "Ext.Port1 I2C bus init failed; Tab5 Keyboard disabled");
+        return;
+    }
+    if (i2c_master_probe(kbd_bus, TAB5_KBD_ADDRESS, 50) != ESP_OK) {
+        ESP_LOGI(TAG, "no M5Stack Tab5 Keyboard detected at 0x%02x", TAB5_KBD_ADDRESS);
+        i2c_del_master_bus(kbd_bus);
+        kbd_bus = NULL;
+        return;
+    }
+    const i2c_device_config_t dev_cfg = {
+        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
+        .device_address = TAB5_KBD_ADDRESS,
+        .scl_speed_hz = 100000,
+    };
+    if (i2c_master_bus_add_device(kbd_bus, &dev_cfg, &kbd_dev) != ESP_OK) {
+        i2c_del_master_bus(kbd_bus);
+        kbd_bus = NULL;
+        return;
+    }
+    const uint8_t mode_cmd[2] = {TAB5_KBD_REG_MODE, TAB5_KBD_MODE_CHAR};
+    esp_err_t mode_err = i2c_master_transmit(kbd_dev, mode_cmd, sizeof(mode_cmd), 100);
+    if (mode_err != ESP_OK) {
+        ESP_LOGW(TAG, "Tab5 Keyboard mode switch failed: %s", esp_err_to_name(mode_err));
+    }
+    if (xTaskCreate(tab5_kbd_task, "tab5_kbd", 3072, NULL, 4, NULL) == pdPASS) {
+        ESP_LOGI(TAG, "M5Stack Tab5 Keyboard enabled at 0x%02x (Character mode)", TAB5_KBD_ADDRESS);
+    }
+}
 /* The room-node camera lease bounds this board to one blocking transaction;
  * the SRM client and its alignment contract live for the board lifetime. */
 static ppa_client_handle_t camera_ppa_srm;
@@ -499,6 +617,23 @@ static void imu_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 static esp_err_t prepare_runtime(void *ctx)
 {
     (void)ctx;
+    /* Enable onboard IP2326 battery charging (PI4IOE5V6408 #2 at 0x44, P7 = CHG_EN).
+     * Tab5 boots with CHG_EN disabled by default and the Espressif BSP does not touch it. */
+    esp_io_expander_handle_t power_expander = bsp_io_expander1_init();
+    if (power_expander != NULL) {
+        esp_err_t chg_err = esp_io_expander_set_dir(power_expander, TAB5_CHG_EN_PIN, IO_EXPANDER_OUTPUT);
+        if (chg_err == ESP_OK) chg_err = esp_io_expander_set_level(power_expander, TAB5_CHG_EN_PIN, 1);
+        if (chg_err == ESP_OK) chg_err = esp_io_expander_set_output_mode(power_expander, TAB5_CHG_EN_PIN, IO_EXPANDER_OUTPUT_MODE_PUSH_PULL);
+        if (chg_err == ESP_OK) {
+            ESP_LOGI(TAG, "battery charging enabled (CHG_EN high)");
+        } else {
+            ESP_LOGW(TAG, "battery charging enable failed: %s", esp_err_to_name(chg_err));
+        }
+    } else {
+        ESP_LOGW(TAG, "power IO expander unavailable; battery charging not enabled");
+    }
+    start_tab5_keyboard();
+
     bsp_sensor_config_t imu_cfg = {.type = IMU_ID, .mode = MODE_POLLING, .period = 250};
     esp_err_t err = bsp_sensor_init(&imu_cfg, &imu_handle);
     if (err == ESP_OK) {

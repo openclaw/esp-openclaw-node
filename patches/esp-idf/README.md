@@ -1,55 +1,29 @@
-# ESP-IDF patches
+# ESP-IDF source requirements
 
-## Security2 salt width
+## Native Security2 setup
 
-Native ESP32-S3 NimBLE/Security2 builds apply
-[`security2-srp-salt-width.patch`](security2-srp-salt-width.patch) during
-provisioning component configuration, before compilation. This includes the
-Watch and M5Dial defaults. Remote-radio and other targets do not apply it.
+The Watch and M5Dial require clean ESP-IDF v5.5.7 at
+[90072eb9](https://github.com/espressif/esp-idf/tree/90072eb93770b5edeea9fe97456a240fc71645fd).
+The SDK generates exactly the requested number of salt bytes and retries a
+draw that starts with zero. Use a fresh SDK checkout if a previous build
+applied the v5.5.6 patch. Configuration and firmware packaging verify the
+SDK revision and source hash without editing the checkout.
 
-The approved base is ESP-IDF v5.5.6, commit
-`880a203ae603d08a94d06aa01e0d6761958e5e9e`. The SDK's
-[`esp_srp.c`](https://github.com/espressif/esp-idf/blob/880a203ae603d08a94d06aa01e0d6761958e5e9e/components/protocomm/src/crypto/srp6a/esp_srp.c)
-exports the random salt as a minimal-width MPI byte array. A leading zero can
-therefore produce fewer bytes than the requested salt length, which callers
-cannot discover through the public helper API. The patch rejects that result
-before hashing or publishing it, using the existing error cleanup. Successful
-generation, crypto algorithms and public APIs stay unchanged. A failed setup
-preparation requires an explicit operator retry; there is no generation loop.
-
-[`scripts/idf_srp_salt.py`](../../scripts/idf_srp_salt.py) owns the approved
-base, whole-file source hashes and patch hash. It accepts a clean SDK or the
-exact already-applied patch, and refuses other SDK edits, staged changes,
-different revisions, changed patches and symlinked source. It never downloads
-or resets an SDK. For an explicitly selected SDK:
+Run these checks from the repository root with the SDK selected.
 
 ```sh
-python3 scripts/idf_srp_salt.py --idf-path /path/to/esp-idf
-python3 scripts/idf_srp_salt.py --idf-path /path/to/esp-idf --verify-only
-```
-
-The Dial CI lane verifies the production patch and runs the actual SDK
-`esp_srp.c` and `esp_srp_mpi.c` with its pinned mbedTLS submodule
-(`2b96dd8eebe880f304c69976b3c2fa0c5100cbb6`). The host regression substitutes
-only platform logging, allocation accounting and deterministic random input;
-SHA-512, MPI export and modular exponentiation use the vendor sources.
-ASan/UBSan and allocation accounting cover a full-width success and every
-short salt width, including zero. An unmodified SDK fails the short-salt
-rejection assertion. When given an original source cache, the runner applies
-the maintained patch to a disposable source copy, leaving that cache intact:
-
-```sh
+python3 scripts/idf_srp_salt.py --idf-path "$IDF_PATH" --verify-only
 python3 -m unittest discover -s scripts/tests -p test_idf_srp_salt.py -v
-python3 scripts/tests/run_idf_srp_host_tests.py --idf-path /path/to/esp-idf
+python3 scripts/tests/run_idf_srp_host_tests.py --idf-path "$IDF_PATH"
 ```
 
-Firmware packaging accepts this exact verified SDK edit only for native Watch
-and M5Dial Security2 configurations, recording its identity as
-`idf.security2_salt_patch` in the bundle manifest. Other SDK changes remain
-errors; this does not enable a general dirty-SDK override.
+The host regression uses the SDK's SRP and MPI sources with its mbedTLS
+submodule (`63df813d34273dbc53d61fd13d47d1c97efdfc6f`). It checks full-width
+output, retry after each possible leading-zero prefix, and allocation cleanup
+under ASan and UBSan. For a separate source cache, pass `--mbedtls-path` to
+the host runner. BLE exchange still requires physical qualification.
 
-The optional `--mbedtls-path` selects the same pinned source when using a
-minimal read-only SDK source cache. Host software crypto does not qualify
-physical BLE exchanges or hardware acceleration. SDK upgrades must recheck
-this defect and requalify the source/patch hashes; remove this patch when the
-selected upstream implementation guarantees the requested salt width.
+## Tab5
+
+The [Tab5 build](../../examples/m5stack-tab5-room-node/README.md#isolated-sdk-compatibility-patch)
+uses a separate SDK revision and tracked compatibility and diagnostic patches.

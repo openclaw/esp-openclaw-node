@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
           submodules: recursive
       - name: Install manifest parser
-        run: python3 -m pip install --disable-pip-version-check PyYAML==6.0.3
+        run: python3 -m pip install --disable-pip-version-check PyYAML==6.0.5
       - name: Test release guard
         run: python3 -B -m unittest discover -s scripts/tests -p test_check_component_release.py -v
       - name: Validate source, changelog, signature, and exact-commit push CI
@@ -52,7 +52,7 @@ jobs:
       - name: Build component test application
         uses: espressif/esp-idf-ci-action@9d38657f3d789ca759b2b37aaf5ceffbc42c4f0d # v1
         with:
-          esp_idf_version: v5.5.6
+          esp_idf_version: v5.5.7
           target: esp32s3
           path: components/esp-openclaw-node/test_apps/esp_openclaw_node_unity_tests
           command: idf.py build
@@ -62,11 +62,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir release-assets
-          git archive --format=tar.gz --prefix=esp-openclaw-node-${VERSION}/ HEAD > "release-assets/esp-openclaw-node-${VERSION}.tar.gz"
+          git archive --format=tar.gz --prefix="esp-openclaw-node-${VERSION}/" HEAD > "release-assets/esp-openclaw-node-${VERSION}.tar.gz"
           tar -tzf "release-assets/esp-openclaw-node-${VERSION}.tar.gz" > "$RUNNER_TEMP/archive-files"
           test -s "$RUNNER_TEMP/archive-files"
           cd release-assets
-          sha256sum *.tar.gz > SHA256SUMS
+          sha256sum -- *.tar.gz > SHA256SUMS
           sha256sum -c SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -88,7 +88,7 @@ jobs:
           ref: ${{ needs.build.outputs.sha }}
           persist-credentials: false
       - name: Prepare component verifier
-        run: python3 -m pip install --disable-pip-version-check PyYAML==6.0.3
+        run: python3 -m pip install --disable-pip-version-check PyYAML==6.0.5
       - name: Refuse existing component version
         env:
           TAG: ${{ needs.build.outputs.tag }}
@@ -97,7 +97,7 @@ jobs:
           test -n "$UPLOAD_TOKEN"
           python3 scripts/check_component_release.py preflight --expected-version "${TAG#v}"
       - name: Upload component
-        uses: espressif/upload-components-ci-action@355b0bb4d41e94edbec03d08c0ba0c11bbc4834d # v2
+        uses: espressif/upload-components-ci-action@073205122123ad79e79970c6048d2c57da504e57 # v2
         with:
           components: esp-openclaw-node:components/esp-openclaw-node
           namespace: espressif
@@ -123,7 +123,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ needs.build.outputs.sha }}
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-${{ github.sha }}
           path: payload

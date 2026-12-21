@@ -31,17 +31,19 @@ patches. Tab5 CI pins the qualified container image and records the actual SDK
 and patch identities in firmware provenance; this is not pristine release
 `5.5.5`. Other examples retain their own dependency requirements. An accepted
 SDK version or successful build does not establish hardware qualification.
-The other CI examples use ESP-IDF 5.5.6; native Watch and M5Dial builds require
-the [source-verified Security2 salt patch](../patches/esp-idf/README.md).
+Other CI examples use ESP-IDF 5.5.7. Native Watch and M5Dial builds verify the
+[unmodified Security2 SDK source](../patches/esp-idf/README.md). Start with a
+clean checkout if an earlier build patched your SDK.
 
 ## Choose A Delivery Source
 
 These example instructions describe a repository checkout. Room examples use
-local component overrides and pinned submodules; initialize the submodules
-before building:
+local component overrides and pinned submodules. Use a clean checkout. Firmware
+packaging checks every nested commit, including pins that FreeRTOS-Plus-TCP
+skips by default.
 
 ```sh
-git submodule update --init --recursive
+git submodule update --init --recursive --checkout
 ```
 
 Registry packages and prebuilt firmware are separate delivery sources. Record

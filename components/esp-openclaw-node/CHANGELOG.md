@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use WebSocket client 1.9.0 across examples and the component, update the room WebRTC stack to v1.3.0, and build non-Tab5 examples with ESP-IDF 5.5.7. Watch and Dial now require a clean 5.5.7 SDK and no longer patch it during setup.
+
 - Use the PSRAM-enabled system heap for Tab5 LVGL allocations to avoid exhausting its default private pool during room UI startup; verify the resolved firmware allocator in CI. Thanks @barbarhan (#278).
 
 - Bound reader-test fixture formatting before advancing buffer offsets, and refresh CodeQL and artifact-upload actions.

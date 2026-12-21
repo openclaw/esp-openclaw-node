@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "cJSON.h"
+#include "internal/esp_openclaw_utf8.h"
 
 static const char *string_field(const cJSON *object, const char *name)
 {
@@ -31,25 +32,6 @@ static void copy_label(char *out, size_t capacity, const char *text)
     }
     memcpy(out, text, length);
     out[length] = '\0';
-}
-
-static bool valid_utf8(const char *text, size_t length)
-{
-    for (size_t i = 0; i < length;) {
-        unsigned char first = (unsigned char)text[i++];
-        if (first == 0) return false;
-        if (first < 0x80) continue;
-        size_t tail = first >= 0xc2 && first <= 0xdf ? 1 :
-            first >= 0xe0 && first <= 0xef ? 2 : first >= 0xf0 && first <= 0xf4 ? 3 : 0;
-        if (tail == 0 || tail > length - i) return false;
-        unsigned char second = (unsigned char)text[i];
-        if ((first == 0xe0 && second < 0xa0) || (first == 0xed && second >= 0xa0) ||
-            (first == 0xf0 && second < 0x90) || (first == 0xf4 && second >= 0x90)) return false;
-        for (size_t j = 0; j < tail; ++j) {
-            if (((unsigned char)text[i++] & 0xc0) != 0x80) return false;
-        }
-    }
-    return true;
 }
 
 static bool bounded_depth(const char *json, size_t length)
@@ -92,7 +74,7 @@ bool esp_openclaw_directory_payload_bounds(const char *json, size_t length,
         *result = ESP_OPENCLAW_DIRECTORY_TOO_LARGE;
         return false;
     }
-    if (json == NULL || length == 0 || !valid_utf8(json, length) ||
+    if (json == NULL || length == 0 || !esp_openclaw_utf8_valid(json, length) ||
         !bounded_depth(json, length)) return false;
     return true;
 }

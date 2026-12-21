@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cJSON.h"
+#include "internal/esp_openclaw_utf8.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -33,35 +34,16 @@ static void release(esp_openclaw_chat_handle_t h)
     }
 }
 
-static bool utf8(const char *text, size_t length)
-{
-    for (size_t i = 0; i < length;) {
-        unsigned char first = (unsigned char)text[i++];
-        if (first == 0) return false;
-        if (first < 0x80) continue;
-        size_t tail = first >= 0xc2 && first <= 0xdf ? 1 :
-            first >= 0xe0 && first <= 0xef ? 2 : first >= 0xf0 && first <= 0xf4 ? 3 : 0;
-        if (tail == 0 || tail > length - i) return false;
-        unsigned char second = (unsigned char)text[i];
-        if ((first == 0xe0 && second < 0xa0) || (first == 0xed && second >= 0xa0) ||
-            (first == 0xf0 && second < 0x90) || (first == 0xf4 && second >= 0x90)) return false;
-        for (size_t j = 0; j < tail; ++j) {
-            if (((unsigned char)text[i++] & 0xc0) != 0x80) return false;
-        }
-    }
-    return true;
-}
-
 static bool bounded_string(const char *s, size_t capacity)
 {
     if (s == NULL) return false;
     size_t length = strnlen(s, capacity);
-    return length > 0 && length < capacity && utf8(s, length);
+    return length > 0 && length < capacity && esp_openclaw_utf8_valid(s, length);
 }
 
 bool esp_openclaw_chat_text_valid(const char *text, size_t length)
 {
-    if (text == NULL || length == 0 || length >= ESP_OPENCLAW_CHAT_TEXT_BYTES || !utf8(text, length)) return false;
+    if (text == NULL || length == 0 || length >= ESP_OPENCLAW_CHAT_TEXT_BYTES || !esp_openclaw_utf8_valid(text, length)) return false;
     for (size_t i = 0; i < length; ++i)
         if (text[i] != ' ' && text[i] != '\n' && text[i] != '\t' && text[i] != '\r') return true;
     return false;
@@ -87,7 +69,7 @@ static cJSON *parse(const char *json)
 {
     if (json == NULL) return NULL;
     size_t length = strnlen(json, JSON_BYTES + 1);
-    if (length == 0 || length > JSON_BYTES || !utf8(json, length)) return NULL;
+    if (length == 0 || length > JSON_BYTES || !esp_openclaw_utf8_valid(json, length)) return NULL;
     unsigned depth = 0;
     bool quoted = false, escaped = false;
     for (size_t i = 0; i < length; ++i) {

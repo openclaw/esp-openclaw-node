@@ -195,6 +195,14 @@ TEST_CASE("chat bounds routing identities instead of truncating them", "[chat]")
     dispose(h);
 }
 
+TEST_CASE("chat validates exactly the supplied UTF-8 span", "[chat]")
+{
+    const char text[] = "A\xc3\xa9\xe2\x82\xac\xf0\x9f\xa6\x8a\0B";
+    TEST_ASSERT_TRUE(esp_openclaw_chat_text_valid(text, 10));
+    TEST_ASSERT_FALSE(esp_openclaw_chat_text_valid(text, 9));
+    TEST_ASSERT_FALSE(esp_openclaw_chat_text_valid(text, sizeof(text) - 1));
+}
+
 TEST_CASE("chat rejects empty oversized and broken UTF8 drafts without consuming Send", "[chat]")
 {
     esp_openclaw_chat_handle_t h = ready();

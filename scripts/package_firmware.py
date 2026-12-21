@@ -372,6 +372,9 @@ def package_firmware(project, build, output, target, provenance, dependencies,
             (stage / name).write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
         (stage / "flash_args").write_text(shlex.join(arguments) + "\n")
         (stage / "FLASHING.md").write_text(instructions)
+        if project.name == "m5stack-tab5-room-node":
+            license_path = Path(__file__).resolve().parents[1] / "components/esp-openclaw-room-node/assets/montserrat/OFL.txt"
+            shutil.copyfile(license_path, stage / "Montserrat-OFL.txt")
         manifest["files"] = {
             path.relative_to(stage).as_posix(): {"sha256": sha256(path), "size": path.stat().st_size}
             for path in sorted(stage.rglob("*")) if path.is_file()

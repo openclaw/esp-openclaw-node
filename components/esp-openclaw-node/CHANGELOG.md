@@ -6,6 +6,12 @@
 
 - Use the PSRAM-enabled system heap for Tab5 LVGL allocations to avoid exhausting its default private pool during room UI startup; verify the resolved firmware allocator in CI. Thanks @barbarhan (#278).
 
+- Show Turkish and other Latin-1 and Latin Extended-A characters in Tab5 conversations and draft review at both reading sizes. Thanks @barbarhan (#281, #282).
+
+- Let Tab5 users hide Live Talk transcripts in Display settings and retry saving the preference without changing it. Thanks @barbarhan (#283).
+
+- Fix room recording with 20 ms G.711 encoders by retaining incomplete frames between reads and padding the final frame on stop. Thanks @barbarhan (#279).
+
 - Bound reader-test fixture formatting before advancing buffer offsets, and refresh CodeQL and artifact-upload actions.
 
 - Define application-managed private-CA endpoint recovery, separating operator reprovisioning from saved-token migration and transactional rollback. Thanks @DonnieFi (#236).

@@ -53,11 +53,12 @@ cause of a prior observation whose raw header was not retained.
 compiles the production recording worker against the pinned codec headers with
 synthetic codecs and pthread-backed queues. It exercises copied capture frame
 ownership, stop racing an admitted producer, bounded queue overflow, duration
-limits, actual converter output sizes, cancel/error cleanup, and media admission.
+limits, actual converter output sizes, 20 ms G.711 framing across reads,
+zero padding on stop, cancel/error cleanup, and media admission.
 The media drain, wake callback, and gate entrypoints are compiled directly from
 `room_media.c`; released capture storage is poisoned before the draft is read.
 These ASan/UBSan tests prove ownership and bounds, not microphone quality,
-resampler fidelity, on-device timing, transcription, or the future PTT gesture.
+resampler fidelity, on-device timing, transcription, or touch gestures.
 The lifecycle suite's `media-busy` case checks that rejected Talk startup creates
 no peer or Gateway request and can start normally once the media becomes free.
 
@@ -99,7 +100,10 @@ python3 components/esp-openclaw-room-node/tests/run_ui_host_tests.py --lvgl-dir 
 `managed_components/lvgl__lvgl`. cJSON defaults to the sibling
 `espressif__cjson/cJSON` directory; `--cjson-dir` can select existing sources.
 Optional `--snapshot home.ppm` and `--watch-snapshot watch.ppm` write the synthetic
-Tab5 and watch framebuffers. CI uses the existing Waveshare build's dependencies.
+Tab5 and watch framebuffers. The Tab5 snapshots include conversation and
+review text at both 28 and 36 px, plus live call text on and off. Tests check
+glyph bounds, unsupported-character escapes and a failed preference write
+followed by **Retry save**. CI uses the existing Waveshare build's dependencies.
 The four cases cover Tab5 idle brightness, zero-default display sleep and the
 animated-board path. They check independent connection text, retained facts
 after paint lock failure, noninteractive bounded home content, tap/hold

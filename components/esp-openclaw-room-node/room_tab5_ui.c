@@ -26,21 +26,12 @@ static void refresh_connection(lv_timer_t *timer)
     lv_obj_set_y(connection_setup, lv_obj_get_height(connection_text) + 32);
 }
 
-static const lv_font_t *body_font(void)
-{
-#if LV_FONT_MONTSERRAT_28
-    return &lv_font_montserrat_28;
-#else
-    return &lv_font_montserrat_14;
-#endif
-}
-
 static lv_obj_t *label(lv_obj_t *parent, const char *text, int x, int y, int width)
 {
     lv_obj_t *obj = lv_label_create(parent);
     lv_obj_set_pos(obj, x, y);
     lv_obj_set_width(obj, width);
-    lv_obj_set_style_text_font(obj, body_font(), 0);
+    lv_obj_set_style_text_font(obj, room_tab5_font_28(), 0);
     lv_obj_set_style_text_color(obj, lv_color_hex(INK), 0);
     lv_label_set_long_mode(obj, LV_LABEL_LONG_WRAP);
     lv_label_set_text(obj, text);

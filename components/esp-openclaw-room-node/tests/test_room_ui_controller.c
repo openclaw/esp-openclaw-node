@@ -1,5 +1,8 @@
 #include "nvs.h"
 #include <assert.h>
+#include "room_live_talk.h"
+#include "room_tab5_fonts.h"
+#include "openclaw_preferences.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1673,6 +1676,38 @@ static void check_handwriting(lv_obj_t *panel, lv_obj_t *editor, const char *pat
     room_ui_store_voice(&composer_draft); room_ui_refresh();
 }
 
+static const char latin_text[] = "Barış · Çağrı · İğüşö · café · Łódź";
+
+#if LV_FONT_MONTSERRAT_28 && LV_FONT_MONTSERRAT_36
+static void check_tab5_latin(lv_obj_t *panel, const char *path, const char *screen)
+{
+    static const uint32_t points[] = {0xe7, 0xc7, 0x11f, 0x11e, 0x131, 0x130,
+                                      0xf6, 0xd6, 0x15f, 0x15e, 0xfc, 0xdc, 0xe9, 0x141};
+    for (int large = 0; large <= 1; ++large) {
+        openclaw_reading_set_size(large ? OPENCLAW_READING_LARGE : OPENCLAW_READING_STANDARD);
+        room_ui_refresh();
+        lv_obj_t *label = find_visible_fragment(panel, latin_text);
+        assert(label);
+        const lv_font_t *font = lv_obj_get_style_text_font(label, 0);
+        assert(font == (large ? room_tab5_font_36() : room_tab5_font_28()));
+        for (size_t i = 0; i < sizeof(points) / sizeof(points[0]); ++i) {
+            lv_font_glyph_dsc_t glyph;
+            assert(lv_font_get_glyph_dsc(font, &glyph, points[i], 0));
+            assert(!glyph.is_placeholder && glyph.box_w && glyph.box_h && glyph.resolved_font == font->fallback);
+            assert(glyph.ofs_y >= -font->base_line);
+            assert(glyph.ofs_y + glyph.box_h <= font->line_height - font->base_line);
+        }
+        if (path) {
+            char output[1024];
+            snprintf(output, sizeof(output), "%s-%s-%d.ppm", path, screen, large ? 36 : 28);
+            write_frame(output);
+        }
+    }
+    openclaw_reading_set_size(OPENCLAW_READING_STANDARD);
+    room_ui_refresh();
+}
+#endif
+
 static void check_reader_composer(const char *path)
 {
     room_ui_set_voice_action_handler(text_action);
@@ -1758,6 +1793,14 @@ static void check_reader_composer(const char *path)
     assert(find_visible_text(panel, "literal \\\\u00E9") != NULL);
     assert(find_visible_fragment(panel, "Unicode escapes show") != NULL);
     click_talk(lv_obj_get_parent(find_visible_text(panel, "Edit")));
+#if LV_FONT_MONTSERRAT_28 && LV_FONT_MONTSERRAT_36
+    if (width == 1280) {
+        lv_textarea_set_text(editor, latin_text);
+        click_talk(lv_obj_get_parent(find_visible_text(panel, "Review")));
+        check_tab5_latin(panel, path, "latin-review");
+        click_talk(lv_obj_get_parent(find_visible_text(panel, "Edit")));
+    }
+#endif
     lv_textarea_set_text(editor, "A reviewed reply: caf\xc3\xa9 \xf0\x9f\xa6\x8a");
     char output[1024];
     if (path) { snprintf(output, sizeof(output), "%s-composer-edit.ppm", path); write_frame(output); }
@@ -1769,6 +1812,10 @@ static void check_reader_composer(const char *path)
     room_ui_store_messaging(&access);
     room_ui_store_voice(&composer_draft); room_ui_refresh();
     assert(visible_watch_text("Review message") && !lv_obj_has_state(send, LV_STATE_DISABLED));
+#if LV_FONT_MONTSERRAT_28
+    if (width == 1280) assert(find_visible_text(panel, "A reviewed reply: café \\U0001F98A"));
+    else
+#endif
     assert(find_visible_text(panel, "A reviewed reply: caf\\u00E9 \\U0001F98A") != NULL);
     assert(find_visible_fragment(panel, "Unicode escapes show") != NULL);
     assert(!visible_watch_text(LV_SYMBOL_WIFI " Wi-Fi    /    Connected"));
@@ -3431,6 +3478,30 @@ static void check_watch_help(const char *path)
 
 static void check_live_talk(const char *path)
 {
+    if (width == 1280) {
+        assert(room_ui_watch_menu("display") == ESP_OK);
+        lv_obj_t *toggle = lv_obj_get_parent(find_text(lv_layer_top(), LV_SYMBOL_LIST "  Show transcript: On"));
+        assert(toggle);
+        lv_obj_scroll_to_view(toggle, LV_ANIM_OFF);
+        fake_nvs_commit_error = 99;
+        click_talk(toggle);
+        assert(find_visible_fragment(lv_layer_top(), "Show transcript: Off (not saved)"));
+        assert(!room_live_talk_shows_transcript());
+        fake_nvs_commit_error = 0;
+        lv_obj_t *retry = lv_obj_get_parent(find_text(lv_layer_top(), "Retry save"));
+        assert(retry);
+        lv_obj_scroll_to_view(retry, LV_ANIM_OFF);
+        click_talk(retry);
+        assert(!find_visible_text(lv_layer_top(), "Retry save"));
+        assert(!room_live_talk_shows_transcript());
+        if (path) { char output[1024]; snprintf(output, sizeof(output), "%s-transcript-menu.ppm", path); write_frame(output); }
+        assert(openclaw_preferences_load(OPENCLAW_PREFERENCE_TRANSCRIPT, 1) == 0);
+        lv_obj_scroll_to_view(toggle, LV_ANIM_OFF);
+        assert(visible_watch_text(LV_SYMBOL_LIST "  Show transcript: Off"));
+        click_talk(toggle);
+        assert(room_live_talk_shows_transcript());
+        assert(room_ui_watch_menu("home") == ESP_OK);
+    }
     room_ui_facts_t facts = {.wifi = ROOM_UI_WIFI_CONNECTED,
         .gateway = ROOM_UI_GATEWAY_CONNECTED, .talk = ROOM_UI_TALK_ACTIVE};
     room_ui_store_facts(&facts);
@@ -3444,10 +3515,25 @@ static void check_live_talk(const char *path)
     assert(find_visible_fragment(lv_layer_top(), "You (partial)"));
     if (width == 1280) {
         lv_obj_t *end = find_visible_text(lv_layer_top(), "End call");
-        assert(end != NULL && lv_obj_get_style_text_font(end, 0) == &lv_font_montserrat_28);
+        assert(end != NULL);
+#if LV_FONT_MONTSERRAT_28
+        assert(lv_obj_get_style_text_font(end, 0) == &lv_font_montserrat_28);
+#else
+        assert(lv_obj_get_style_text_font(end, 0) == &lv_font_montserrat_14);
+#endif
+        if (path) { char output[1024]; snprintf(output, sizeof(output), "%s-transcript-on.ppm", path); write_frame(output); }
+        room_live_talk_set_transcript(false);
+        room_ui_refresh();
+        assert(!find_visible_fragment(lv_layer_top(), "You (partial)"));
+        if (path) { char output[1024]; snprintf(output, sizeof(output), "%s-transcript-off.ppm", path); write_frame(output); }
+        assert(find_visible_text(lv_layer_top(), "Listening"));
+        assert(find_visible_text(lv_layer_top(), "End call"));
+        room_live_talk_set_transcript(true);
+        room_ui_refresh();
+        assert(find_visible_fragment(lv_layer_top(), "You (partial)"));
         openclaw_reading_set_size(OPENCLAW_READING_LARGE);
         room_ui_refresh();
-        assert(lv_obj_get_style_text_font(find_visible_text(lv_layer_top(), "Listening"), 0) == &lv_font_montserrat_36);
+        assert(lv_obj_get_style_text_font(find_visible_text(lv_layer_top(), "Listening"), 0) == room_tab5_font_36());
         openclaw_reading_set_size(OPENCLAW_READING_STANDARD);
         room_ui_refresh();
     }
@@ -3652,7 +3738,7 @@ static void check_tab5_agents(const char *path)
     view->state = ROOM_AGENTS_READY;
     view->page.count = 1;
     strcpy(view->page.sessions[0].title, "Project notes");
-    strcpy(view->page.sessions[0].last_message, "A private conversation excerpt");
+    strcpy(view->page.sessions[0].last_message, latin_text);
     room_ui_store_conversations(view, conversation_generation);
     lv_obj_t *thread = lv_obj_get_parent(find_visible_text(lv_layer_top(), "Project notes"));
     lv_obj_update_layout(lv_layer_top());
@@ -3666,13 +3752,16 @@ static void check_tab5_agents(const char *path)
     view->preview.status = ESP_OPENCLAW_PREVIEW_OK;
     view->preview.count = 1;
     view->preview.items[0].role = ESP_OPENCLAW_PREVIEW_USER;
-    strcpy(view->preview.items[0].text, "A private conversation excerpt");
+    strcpy(view->preview.items[0].text, latin_text);
     room_ui_store_conversations(view, conversation_generation);
-    assert(find_visible_fragment(lv_layer_top(), "A private conversation excerpt"));
+    assert(find_visible_fragment(lv_layer_top(), latin_text));
     if (path) { snprintf(output, sizeof(output), "%s-reader.ppm", path); write_frame(output); }
+#if LV_FONT_MONTSERRAT_28 && LV_FONT_MONTSERRAT_36
+    check_tab5_latin(lv_layer_top(), path, "latin-reader");
+#endif
     check_reader_composer(path);
     assert(room_ui_watch_menu("home") == ESP_OK);
-    assert(!find_visible_fragment(lv_layer_top(), "A private conversation excerpt"));
+    assert(!find_visible_fragment(lv_layer_top(), latin_text));
     free(view);
 }
 

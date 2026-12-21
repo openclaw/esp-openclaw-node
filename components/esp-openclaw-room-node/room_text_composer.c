@@ -175,7 +175,6 @@ void room_text_composer_create(lv_obj_t *parent, bool (*current)(void), void (*h
     editor = lv_textarea_create(root);
     lv_obj_set_pos(editor, 26, 120);
     lv_obj_set_size(editor, 316, 98);
-    lv_obj_set_style_text_font(editor, room_page_font(), 0);
     lv_textarea_set_max_length(editor, ESP_OPENCLAW_CHAT_TEXT_BYTES - 1);
     lv_textarea_set_placeholder_text(editor, "Type your message");
     lv_obj_add_event_cb(editor, insert, LV_EVENT_INSERT, NULL);
@@ -188,7 +187,6 @@ void room_text_composer_create(lv_obj_t *parent, bool (*current)(void), void (*h
     lv_obj_set_style_bg_color(review_body, lv_color_hex(0x302535), 0);
     lv_obj_set_scroll_dir(review_body, LV_DIR_VER);
     review_text = label(review_body, "", 288);
-    lv_obj_set_style_text_font(review_text, room_page_font(), 0);
     notice = label(review_body, "Unicode escapes show unavailable glyphs; backslashes are doubled. Send preserves your original text.", 288);
     lv_obj_set_hidden(notice, true);
     detail = label(root, "", 316);
@@ -298,6 +296,9 @@ static bool render_review(void)
 static void layout(void)
 {
     bool wide = room_tab5_layout();
+    const lv_font_t *font = room_page_font();
+    lv_obj_set_style_text_font(editor, font, 0);
+    lv_obj_set_style_text_font(review_text, font, 0);
     bool editing = !reviewing && !submitted && available && !writing;
     for (unsigned i = 0; i < 6; ++i) {
         unsigned index = page * 6 + i;

@@ -78,15 +78,18 @@ void test_log_warning(const char *, ...);
         subprocess.run(["cc", "-std=gnu11", "-g", "-fsanitize=address,undefined",
                         "-Wno-deprecated-declarations", "-c", str(args.cjson_dir / "cJSON.c"),
                         "-o", str(cjson_object)], check=True)
-        subprocess.run([
-            "cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-DCAPTURE_DEVICE_DIAGNOSTICS",
+        compiler = [
+            "cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g",
             "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+            "-I", str(root / "components/esp-openclaw-node/include"),
+            "-I", str(directory / "include"), "-I", str(args.cjson_dir),
+        ]
+        subprocess.run([
+            *compiler, "-DCAPTURE_DEVICE_DIAGNOSTICS",
             "-I", str(work), "-I", str(tests.parent / "main"),
             "-I", str(root / "components/esp-openclaw-reader/include"),
-            "-I", str(root / "components/esp-openclaw-node/include"),
             "-I", str(root / "components/esp-openclaw-node/private_include"),
-            "-I", str(directory / "include"), "-I", str(chat / "include"),
-            "-I", str(args.cjson_dir), str(tests / "test_dial_reader.c"),
+            "-I", str(chat / "include"), str(tests / "test_dial_reader.c"),
             str(root / "components/esp-openclaw-reader/esp_openclaw_reader.c"), str(directory / "esp_openclaw_directory.c"),
             str(root / "components/esp-openclaw-node/src/esp_openclaw_node_handshake.c"),
             str(directory / "esp_openclaw_devices.c"), str(chat / "src/esp_openclaw_chat.c"),
@@ -94,45 +97,30 @@ void test_log_warning(const char *, ...);
             str(cjson_object), "-lm", "-o", str(binary),
         ], check=True)
         subprocess.run([str(binary)], check=True)
-        subprocess.run([str(binary), "small-pages"], check=True)
-        subprocess.run([str(binary), "compact-pages"], check=True)
-        subprocess.run([str(binary), "compact-snapshots"], check=True)
-        subprocess.run([str(binary), "compact-snapshot-failure"], check=True)
-        subprocess.run([str(binary), "bootstrap"], check=True)
-        subprocess.run([str(binary), "identify"], check=True)
-        subprocess.run([str(binary), "text-draft"], check=True)
-        for case in ("restore", "restore-denied", "restore-missing", "restore-retry", "restore-cancel", "restore-uri"):
+        for case in (
+            "small-pages", "compact-pages", "compact-snapshots", "compact-snapshot-failure",
+            "bootstrap", "identify", "text-draft", "restore", "restore-denied", "restore-missing",
+            "restore-retry", "restore-cancel", "restore-uri",
+        ):
             subprocess.run([str(binary), case], check=True)
-        parser_test = work / "directory-test"
-        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g",
-                        "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
-                        "-I", str(directory / "include"), "-I", str(args.cjson_dir),
-                        str(directory / "esp_openclaw_directory.c"),
-                        str(directory / "tests/test_directory.c"), str(cjson_object),
-                        "-lm", "-o", str(parser_test)], check=True)
-        subprocess.run([str(parser_test)], check=True)
-        control_test = work / "device-control-test"
-        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g",
-                        "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
-                        "-I", str(directory / "include"), "-I", str(args.cjson_dir),
-                        str(directory / "esp_openclaw_directory.c"),
-                        str(directory / "esp_openclaw_device_control.c"),
-                        str(directory / "tests/test_device_control.c"), str(cjson_object),
-                        "-lm", "-o", str(control_test)], check=True)
-        subprocess.run([str(control_test)], check=True)
-        identify_test = work / "identify-test"
-        subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g",
-                        "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
-                        "-I", str(work), "-I", str(directory / "include"),
-                        "-I", str(root / "components/esp-openclaw-node/include"),
-                        "-I", str(root / "components/esp-openclaw-node/private_include"),
-                        "-I", str(args.cjson_dir), str(directory / "esp_openclaw_identify.c"),
-                        str(root / "components/esp-openclaw-node/src/esp_openclaw_node_handshake.c"),
-                        str(directory / "esp_openclaw_directory.c"),
-                        str(directory / "esp_openclaw_device_control.c"),
-                        str(directory / "tests/test_identify.c"), str(cjson_object),
-                        "-lm", "-o", str(identify_test)], check=True)
-        subprocess.run([str(identify_test)], check=True)
+
+        control = str(directory / "esp_openclaw_device_control.c")
+        for name, extra in (
+            ("directory", []),
+            ("device_control", [control]),
+            ("identify", [
+                "-I", str(work), "-I", str(root / "components/esp-openclaw-node/private_include"),
+                str(directory / "esp_openclaw_identify.c"),
+                str(root / "components/esp-openclaw-node/src/esp_openclaw_node_handshake.c"),
+                control,
+            ]),
+        ):
+            test = work / f"{name}-test"
+            subprocess.run([
+                *compiler, *extra, str(directory / "esp_openclaw_directory.c"),
+                str(directory / f"tests/test_{name}.c"), str(cjson_object), "-lm", "-o", str(test),
+            ], check=True)
+            subprocess.run([str(test)], check=True)
 
 
 if __name__ == "__main__":

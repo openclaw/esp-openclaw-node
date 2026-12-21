@@ -81,7 +81,7 @@ static void recording_task(void *arg)
     (void)arg;
     uint8_t *audio = heap_caps_malloc(MAX_AUDIO_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     int16_t *converted = NULL;
-    size_t bytes = 0;
+    size_t bytes = 0, pending = 0;
     esp_ae_rate_cvt_handle_t converter = NULL;
     esp_audio_enc_handle_t encoder = NULL;
     esp_ae_rate_cvt_cfg_t rate = {
@@ -101,11 +101,14 @@ static void recording_task(void *arg)
                capacity == 0 || capacity > MAX_OUTPUT_SAMPLES ||
                esp_audio_enc_open(&config, &encoder) != ESP_AUDIO_ERR_OK ||
                esp_audio_enc_get_frame_size(encoder, &in_size, &out_size) != ESP_AUDIO_ERR_OK ||
-               in_size != sizeof(int16_t) || out_size != 1) {
+               out_size <= 0 || out_size > MAX_OUTPUT_SAMPLES ||
+               in_size != out_size * (int)sizeof(int16_t) || MAX_AUDIO_BYTES % out_size != 0) {
         fail_recording(ROOM_RECORDING_ERROR_CODEC);
-    } else if ((converted = malloc(capacity * sizeof(*converted))) == NULL) {
+    } else if ((converted = malloc((capacity + out_size - 1) * sizeof(*converted))) == NULL) {
         fail_recording(ROOM_RECORDING_ERROR_MEMORY);
     }
+    if (converted == NULL) goto cleanup;
+
     int64_t started = esp_timer_get_time();
     int64_t last_frame = started;
     taskENTER_CRITICAL(&recording_mux);
@@ -126,23 +129,31 @@ static void recording_task(void *arg)
         bool discard = canceled || snapshot.error != ROOM_RECORDING_ERROR_NONE;
         bool done = !received && snapshot.state == ROOM_RECORDING_STOPPING && producers_inflight == 0;
         taskEXIT_CRITICAL(&recording_mux);
+        if (!received && !done) continue;
         /* A producer may have enqueued between the timed receive and the
          * state lock. With admission closed and no producers left, this last
          * nonblocking receive is the stable empty-queue boundary. */
         if (done) {
             received = xQueueReceive(pcm_queue, &chunk, 0) == pdTRUE;
-            if (!received) break;
+            if (!received && (discard || !pending)) break;
         }
-        if (!received) continue;
-        last_frame = now;
         if (discard) continue;
-        uint32_t samples = capacity;
-        if (esp_ae_rate_cvt_process(converter, chunk.pcm, chunk.samples, converted, &samples) != ESP_AE_ERR_OK ||
-            samples > capacity) {
-            fail_recording(ROOM_RECORDING_ERROR_CODEC);
-            continue;
+        if (received) {
+            last_frame = now;
+            uint32_t samples = capacity;
+            if (esp_ae_rate_cvt_process(converter, chunk.pcm, chunk.samples, converted + pending,
+                                        &samples) != ESP_AE_ERR_OK || samples > capacity) {
+                fail_recording(ROOM_RECORDING_ERROR_CODEC);
+                continue;
+            }
+            pending += samples;
+            if (pending > MAX_AUDIO_BYTES - bytes) pending = MAX_AUDIO_BYTES - bytes;
+        } else {
+            /* Only the stable end of the queue may pad a partial G.711 frame. */
+            memset(converted + pending, 0, (out_size - pending) * sizeof(*converted));
+            pending = out_size;
         }
-        if (samples > MAX_AUDIO_BYTES - bytes) samples = MAX_AUDIO_BYTES - bytes;
+        size_t samples = pending - pending % out_size;
         if (samples != 0) {
             esp_audio_enc_in_frame_t input = {.buffer = (uint8_t *)converted, .len = samples * sizeof(*converted)};
             esp_audio_enc_out_frame_t output = {.buffer = audio + bytes, .len = samples};
@@ -152,12 +163,16 @@ static void recording_task(void *arg)
                 continue;
             }
             bytes += output.encoded_bytes;
+            pending -= samples;
+            if (pending) memmove(converted, converted + samples, pending * sizeof(*converted));
             taskENTER_CRITICAL(&recording_mux);
             snapshot.audio_bytes = bytes;
             taskEXIT_CRITICAL(&recording_mux);
         }
+        if (!received) break;
         if (bytes == MAX_AUDIO_BYTES) room_recording_stop();
     }
+cleanup:
     if (encoder != NULL) esp_audio_enc_close(encoder);
     if (converter != NULL) esp_ae_rate_cvt_close(converter);
     free(converted);

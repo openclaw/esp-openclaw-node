@@ -368,6 +368,9 @@ class FirmwareBundleTests(unittest.TestCase):
         bridge = self.configure_tab5()
         self.package()
         manifest = json.loads((self.output / "manifest.json").read_text())
+        notice = self.output / "Montserrat-OFL.txt"
+        self.assertIn("Copyright 2011 The Montserrat Project Authors", notice.read_text())
+        self.assertEqual(manifest["files"][notice.name]["sha256"], firmware.sha256(notice))
         self.assertEqual(manifest["tab5_bsp"]["upstream_commit"], "a" * 40)
         self.assertEqual(manifest["tab5_bsp"]["upstream_archive_sha256"], "b" * 64)
         self.assertEqual(manifest["tab5_bsp"]["bridge_sha256"], firmware.sha256(bridge))

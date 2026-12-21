@@ -222,8 +222,9 @@ the full-screen procedural face on boards that disable it.
 The local recording backend copies mono PCM from the existing ambient drain;
 it leaves that sink running and suppresses wake-triggered calls until recording
 cleanup finishes. A worker converts 16 kHz PCM to 8 kHz G.711 mu-law, retaining
-at most 30 seconds (240,000 encoded bytes) in PSRAM. Stop preserves the draft;
-cancel, queue overflow, malformed input, codec failure, or a stalled source
+at most 30 seconds (240,000 encoded bytes) in PSRAM. It carries partial encoder
+frames across microphone reads and pads the last frame with silence on stop.
+Stop preserves the draft. Cancel, queue overflow, malformed input, codec failure, or a stalled source
 discards it. Recording, the speaker test, and Live Talk share one media owner;
 busy Talk startup fails visibly without opening a peer or contacting the Gateway.
 On Watch, hold **Record** for 250 ms to start, release to transcribe, or slide
@@ -325,6 +326,11 @@ hardware behavior.
 The 1280 × 720 landscape Tab5 uses a dedicated Home with agent identity, live
 connection facts and **Talk to agent**. **Menu** opens Talk, Connection, Canvas,
 Agents, Conversations, Devices, and Settings.
+Tab5 reading text uses Montserrat at 28 or 36 px with Latin-1 Supplement and
+Latin Extended-A glyphs. The [font license](assets/montserrat/OFL.txt) also
+ships in the Tab5 firmware bundle. The smaller displays retain their built-in
+fonts and the composer escapes unsupported characters during review.
+
 Connection explains the existing USB setup route; QR and Bluetooth pairing are
 not implemented. The next Talk recipient stays fenced through touch admission;
 an active call keeps its own recipient. **Return to call** opens its End control
@@ -448,6 +454,11 @@ read timeout reports a visible state but leaves the shared Talk/Canvas
 connection intact; another read waits for the outstanding callback to finish.
 
 ### Tab5 settings
+
+On Tab5, **Settings → Display → Show transcript** switches between the live text
+and a status-only call screen. The default is On. The choice applies immediately
+and persists across restarts. If storage fails, tap **Retry save** to keep the
+displayed choice. Speech recognition and Gateway history are unchanged.
 
 On the Tab5, **Menu → Settings** exposes Display, Connection, USB setup,
 Messaging, and Help in the native 1280 × 720 landscape layout. Controls are

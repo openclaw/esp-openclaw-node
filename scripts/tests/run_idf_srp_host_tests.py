@@ -22,18 +22,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="idf-srp-test-") as directory:
         work = Path(directory)
         source = srp / "esp_srp.c"
-        source_hash = guard.digest(source.read_bytes())
-        if source_hash == guard.ORIGINAL_SHA256:
-            # Apply the maintained patch only to a disposable copy, never the cache.
-            source = work / guard.SOURCE_PATH
-            source.parent.mkdir(parents=True)
-            source.write_bytes((srp / "esp_srp.c").read_bytes())
-            if guard.digest(guard.PATCH_PATH.read_bytes()) != guard.PATCH_SHA256:
-                raise ValueError("Unexpected SRP patch")
-            subprocess.run(["patch", "--silent", "-p1", "-d", str(work),
-                            "-i", str(guard.PATCH_PATH)], check=True)
-        if guard.digest(source.read_bytes()) != guard.PATCHED_SHA256:
-            raise ValueError("SRP source does not match the approved patched SDK")
+        if guard.digest(source.read_bytes()) != guard.SOURCE_SHA256:
+            raise ValueError("SRP source does not match ESP-IDF v5.5.7")
         for name in ("esp_err.h", "esp_log.h", "esp_random.h"):
             (work / name).write_text('#include "srp_sdk.h"\n')
         (work / "srp_config.h").write_text(

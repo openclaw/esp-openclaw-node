@@ -21,7 +21,7 @@ Do not retry a successful upload to repair a later failure or overwrite a versio
 Use the read-only checker instead:
 
 ```sh
-uv run --no-project --with PyYAML==6.0.3 python scripts/check_component_release.py \
+uv run --no-project --with PyYAML==6.0.5 python scripts/check_component_release.py \
   verify --expected-version '<version>' --commit-sha '<full-sha>' --wait-for-propagation
 ```
 

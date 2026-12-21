@@ -32,7 +32,7 @@ idf_component_register(
         freertos
         nvs_flash)
 
-# Patch before compilation; the other targets never use native Security2 setup.
+# Only native Security2 builds require the fixed-width salt implementation.
 if(NOT CMAKE_BUILD_EARLY_EXPANSION AND CONFIG_IDF_TARGET_ESP32S3 AND
    CONFIG_BT_ENABLED AND CONFIG_BT_NIMBLE_ENABLED AND
    CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_2 AND
@@ -41,11 +41,11 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION AND CONFIG_IDF_TARGET_ESP32S3 AND
     execute_process(
         COMMAND "${python}" "${CMAKE_CURRENT_LIST_DIR}/../../scripts/idf_srp_salt.py"
             --idf-path "$ENV{IDF_PATH}"
-        RESULT_VARIABLE srp_patch_result
-        OUTPUT_VARIABLE srp_patch_metadata
-        ERROR_VARIABLE srp_patch_error)
-    if(NOT srp_patch_result EQUAL 0)
-        message(FATAL_ERROR "Security2 SDK salt guard failed: ${srp_patch_error}")
+        RESULT_VARIABLE srp_check_result
+        OUTPUT_VARIABLE srp_check_metadata
+        ERROR_VARIABLE srp_check_error)
+    if(NOT srp_check_result EQUAL 0)
+        message(FATAL_ERROR "Security2 SDK salt guard failed: ${srp_check_error}")
     endif()
-    message(STATUS "Security2 SDK salt guard: ${srp_patch_metadata}")
+    message(STATUS "Security2 SDK salt guard: ${srp_check_metadata}")
 endif()

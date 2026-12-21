@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply or verify the approved fixed-width SRP salt guard in a selected SDK."""
+"""Verify the native Security2 SDK without modifying it."""
 
 import argparse
 import hashlib
@@ -8,13 +8,9 @@ from pathlib import Path
 import subprocess
 
 
-BASE_COMMIT = "880a203ae603d08a94d06aa01e0d6761958e5e9e"
+BASE_COMMIT = "90072eb93770b5edeea9fe97456a240fc71645fd"
 SOURCE_PATH = "components/protocomm/src/crypto/srp6a/esp_srp.c"
-ORIGINAL_SHA256 = "eca11a0e2e61913465971e43807cb000f08c018b2d46a23a3d0e8c24c6866001"
-PATCHED_SHA256 = "d0dea614c9a56800ab9e16f1362e410001cacb6299876169a2167580f8316e3d"
-PATCH_PATH = Path(__file__).resolve().parents[1] / "patches/esp-idf/security2-srp-salt-width.patch"
-PATCH_SHA256 = "bd1488cabedd84b270c01b04d1ae0e16a67612e8424064ed753123ef90e50a46"
-PATCHED_STATUS = b" M " + SOURCE_PATH.encode() + b"\0"
+SOURCE_SHA256 = "4eaf8cef0b189d6f2122816fdadde1ddf9e2d9efe19b89a34dae199ada53ecaf"
 
 
 def digest(data):
@@ -26,51 +22,30 @@ def git(idf, *arguments):
         ["git", "--no-optional-locks", "-C", str(idf), *arguments], stderr=subprocess.PIPE)
 
 
-def inspect_sdk(idf):
+def verify_sdk(idf):
     idf = Path(idf).resolve(strict=True)
     root = Path(git(idf, "rev-parse", "--show-toplevel").decode().strip()).resolve()
     if root != idf or git(idf, "rev-parse", "HEAD").decode().strip() != BASE_COMMIT:
-        raise ValueError("Select the approved ESP-IDF v5.5.6 repository root")
-    if PATCH_PATH.is_symlink() or digest(PATCH_PATH.read_bytes()) != PATCH_SHA256:
-        raise ValueError("Tracked SRP patch has unexpected contents")
-    if digest(git(idf, "show", f"HEAD:{SOURCE_PATH}")) != ORIGINAL_SHA256:
-        raise ValueError("SDK base source differs from the approved whole-file hash")
+        raise ValueError("Select the approved ESP-IDF v5.5.7 repository root")
     source = idf / SOURCE_PATH
     if source.resolve(strict=True) != source or not source.is_file():
         raise ValueError("SDK source must be a regular file at the approved path")
     status = git(idf, "status", "--porcelain=v1", "-z",
                  "--untracked-files=all", "--ignore-submodules=none")
-    return idf, status, digest(source.read_bytes())
-
-
-def verify_sdk_patch(idf):
-    _, status, source_hash = inspect_sdk(idf)
-    if status != PATCHED_STATUS or source_hash != PATCHED_SHA256:
-        raise ValueError("SDK must contain exactly the approved SRP salt guard")
-    return {"base_commit": BASE_COMMIT, "source": SOURCE_PATH,
-            "patch_sha256": PATCH_SHA256, "patched_source_sha256": source_hash}
-
-
-def apply_sdk_patch(idf):
-    idf, status, source_hash = inspect_sdk(idf)
-    if status == PATCHED_STATUS and source_hash == PATCHED_SHA256:
-        return verify_sdk_patch(idf)
-    if status or source_hash != ORIGINAL_SHA256:
-        raise ValueError("SDK must be clean or contain exactly the approved SRP salt guard")
-    git(idf, "apply", "--check", str(PATCH_PATH))
-    git(idf, "apply", str(PATCH_PATH))
-    return verify_sdk_patch(idf)
+    if status or digest(source.read_bytes()) != SOURCE_SHA256:
+        raise ValueError("Native Security2 requires a clean ESP-IDF v5.5.7 checkout")
+    return {"base_commit": BASE_COMMIT, "source": SOURCE_PATH, "source_sha256": SOURCE_SHA256}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--idf-path", type=Path, required=True)
-    parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--verify-only", action="store_true", help="Verification is now the default")
     args = parser.parse_args()
     try:
-        result = (verify_sdk_patch if args.verify_only else apply_sdk_patch)(args.idf_path)
+        result = verify_sdk(args.idf_path)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"SDK SRP salt patch refused: {error}\n")
+        parser.exit(1, f"SDK SRP source check failed: {error}\n")
     print(json.dumps(result, indent=2))
 
 

@@ -38,11 +38,12 @@ clean checkout if an earlier build patched your SDK.
 ## Choose A Delivery Source
 
 These example instructions describe a repository checkout. Room examples use
-local component overrides and pinned submodules; initialize the submodules
-before building:
+local component overrides and pinned submodules. Use a clean checkout. Firmware
+packaging checks every nested commit, including pins that FreeRTOS-Plus-TCP
+skips by default.
 
 ```sh
-git submodule update --init --recursive
+git submodule update --init --recursive --checkout
 ```
 
 Registry packages and prebuilt firmware are separate delivery sources. Record

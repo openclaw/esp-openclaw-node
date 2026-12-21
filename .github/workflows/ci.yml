@@ -53,7 +53,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          submodules: recursive
+          submodules: true
+
+      # FreeRTOS-Plus-TCP sets update=none for two nested pins. Packaging verifies the entire tree.
+      - name: Check out nested firmware dependencies
+        run: git submodule update --init --recursive --checkout --depth 1
 
       - name: UI preference persistence tests
         if: matrix.name == 'component-test-app-build'

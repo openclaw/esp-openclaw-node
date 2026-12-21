@@ -316,12 +316,20 @@ class FirmwareBundleTests(unittest.TestCase):
         resolved = json.loads(text)["dependencies"]["espressif/example"]
         self.assertEqual(resolved, self.dependencies["dependencies"]["espressif/example"])
 
-    def test_pinned_submodule_commit_is_recorded(self):
+    def test_skipped_submodule_must_be_checked_out_before_packaging(self):
         module = self.repo / "third_party/sdk"
         module.parent.mkdir()
         self.git(self.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(self.idf), "third_party/sdk")
         self.git(self.repo, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com",
                  "-c", "commit.gpgsign=false", "commit", "-qam", "submodule fixture")
+        self.git(self.repo, "submodule", "deinit", "-f", "third_party/sdk")
+        self.git(self.repo, "config", "submodule.third_party/sdk.update", "none")
+        self.git(self.repo, "submodule", "update", "--init", "--recursive")
+        with self.assertRaisesRegex(ValueError, "Submodules must be initialized"):
+            self.package()
+        self.assertFalse(self.output.exists())
+        self.git(self.repo, "-c", "protocol.file.allow=always", "submodule", "update",
+                 "--init", "--recursive", "--checkout", "--depth", "1")
         self.package()
         source = json.loads((self.output / "manifest.json").read_text())["source"]
         self.assertEqual(source["submodules"], [

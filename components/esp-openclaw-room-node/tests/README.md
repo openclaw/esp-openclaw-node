@@ -358,6 +358,8 @@ historical results above. Start every row at `not run`; change it to `pass` or
 rows at `not run` with a reason. A source build, host test, successful pairing,
 or renderer acceptance alone does not qualify the device.
 
+For the Waveshare 1.75C, see the [unsupported community port and hardware findings](../../../examples/README.md#unsupported-community-port).
+
 ### Record the candidate
 
 - Board model, silicon and display/touch revision; for Tab5, the C6 firmware

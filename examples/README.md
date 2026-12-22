@@ -15,6 +15,21 @@ changing defaults alone does not update configured builds or installed devices.
 - [Waveshare AMOLED Room Node](./waveshare-esp32-s3-touch-amoled-2.06-room-node/README.md) An always-on room client with WakeNet, device AEC, WebRTC Talk, an A2UI/image Canvas, separate node/operator sessions, and an AMOLED-off idle state.
 - [M5Stack Tab5 Room Node](./m5stack-tab5-room-node/README.md) An ESP32-P4 room client using the Tab5 display revisions, C6 remote Wi-Fi, four-slot TDM audio, camera, sensors, SD, and USB-host/RS-485 status.
 
+## Unsupported community port
+
+The **Waveshare ESP32-S3 Touch AMOLED 1.75C** (466×466) is an experimental
+[community port by @erazor83](https://github.com/erazor83/esp-openclaw-node/tree/main/examples/waveshare-esp32-s3-touch-amoled-1_75c-room-node).
+Its default audio stub disables Talk. Our CI does not build this board.
+
+The [1.75C hardware findings](https://github.com/erazor83/esp-openclaw-node/blob/a9a7e4dcc551487f550d0fe17c8b29770c1e4bdf/examples/waveshare-esp32-s3-touch-amoled-1_75c-room-node/FINDINGS.md)
+compare runs with the face off and eight-row DMA buffers. With real audio,
+the largest free block of internal RAM after startup was about 7.6–12.8 KB.
+The node connected, but the operator client failed with `ESP_ERR_NO_MEM`.
+In the original stub test, that block was about 32 KB and both sessions
+connected. [Issue #92](https://github.com/openclaw/esp-openclaw-node/issues/92)
+tracks the requirement for upstream support. Talk must work with real audio
+while both node and operator sessions are connected on the 1.75C.
+
 ## Browser USB installation
 
 The [web USB installer](../docs/web-usb-install.md) stages stable-release firmware

@@ -67,6 +67,9 @@ def download(url, limit):
                 raise ReleaseError("registry request did not return HTTP 200")
             data = response.read(limit + 1)
     except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
+        # HTTPError owns a response even though open() raised before entering the context.
+        if isinstance(error, urllib.error.HTTPError):
+            error.close()
         raise ReleaseError("registry request failed; release is not verified") from error
     if len(data) > limit:
         raise ReleaseError("registry response exceeds the read limit")

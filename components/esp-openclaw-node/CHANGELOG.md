@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Close registry error responses promptly so release checks on Python 3.14 do not emit delayed resource warnings.
 - Keep USB command help from rebooting the board, starting Talk or saving Wi-Fi settings. Reject blank targets and extra Wi-Fi arguments.
 - Reject blank host tool paths and test filters before writing files or running unintended tests. Show help without starting builds or publishing.
 - Align example firmware with ESP-IDF 5.5.7 by removing the deprecated emSign C1 and C3 roots. Rebuild and flash to apply the change. Gateways relying solely on these roots will need a different chain.

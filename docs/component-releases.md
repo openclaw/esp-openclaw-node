@@ -17,6 +17,8 @@ cannot publish; production publication requires the signed tag push.
 
 The upstream uploader retains its own allow-existing behavior, so the independent
 preflight is mandatory and post-upload identity verification remains mandatory.
+The component build job runs the same release guard tests as the release workflow.
+Redirects and HTTP errors stop verification, including a missing registry endpoint.
 Do not retry a successful upload to repair a later failure or overwrite a version.
 Use the read-only checker instead:
 

@@ -106,6 +106,8 @@ class ReleaseCheckTests(unittest.TestCase):
             self.assertEqual(status, 1)
             self.assertEqual(output, "")
             self.assertIn("registry request failed", error)
+            if isinstance(failure, urllib.error.HTTPError):
+                self.assertTrue(failure.closed, f"HTTP {failure.code} response was not closed")
 
     def test_malformed_registry_metadata_fails_closed(self):
         malformed = [

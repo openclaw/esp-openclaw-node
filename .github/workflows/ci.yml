@@ -63,6 +63,12 @@ jobs:
         if: matrix.name == 'component-test-app-build'
         run: python3 components/esp-openclaw-ui/tests/run_preferences_host_tests.py
 
+      - name: Component release guard tests
+        if: matrix.name == 'component-test-app-build'
+        run: |
+          python3 -m pip install --disable-pip-version-check PyYAML==6.0.5
+          python3 -B -m unittest discover -s scripts/tests -p test_check_component_release.py -v
+
       - name: Host file validation tests
         if: matrix.name == 'component-test-app-build'
         run: |

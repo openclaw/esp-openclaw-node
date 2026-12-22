@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Link the unsupported Waveshare 1.75C community port and document its Talk limitations. Thanks to @erazor83 for the hardware measurements (#92, #102).
+
 ## 1.4.0 - 2026-12-21
 
 **Highlights:** Browse conversations and compose messages on M5StickC and T-Embed, review handwritten replies on Watch and Tab5, and set up Watch and M5Dial from a compatible phone. ESP-IDF 5.5.7 fixes truncated Security2 salts during setup.

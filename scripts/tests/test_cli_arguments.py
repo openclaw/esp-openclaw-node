@@ -1,5 +1,6 @@
 """Exercise tool entry points with blank selectors and no real device or CI environment."""
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -97,6 +98,24 @@ class CliArguments(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("cannot read --config", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
+
+    def test_relay_errors_explain_the_field_without_echoing_input(self):
+        config = dict(interface="eth0", lan_network="10.42.0.0/24", listen_port=19443,
+                      allowed_sources=["10.42.0.20"], upstream_host="gateway.example.test",
+                      router_ip="10.42.0.1", router_mac="02:00:00:00:00:01")
+        for content, reason in (
+            (json.dumps(config), "interface must name a macOS Ethernet or Wi-Fi interface"),
+            ('{\n "fixture-private": }', "line 2 column 21"),
+            (json.dumps({**config, "lan_network": "fixture-private"}), "lan_network"),
+        ):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "relay.json"
+                path.write_text(content, encoding="utf-8")
+                result = self.invoke("scripts/lan_tls_relay.py", "--config", str(path))
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(reason, result.stderr)
+                self.assertNotIn("fixture-private", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
 
 
 if __name__ == "__main__":

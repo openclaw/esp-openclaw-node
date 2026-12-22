@@ -17,6 +17,17 @@ PRIVATE_LANS = tuple(ipaddress.ip_network(cidr) for cidr in
                      ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
+class ConfigError(ValueError):
+    """A configuration diagnostic safe to display without private values."""
+
+
+def configured_address(value, field):
+    try:
+        return ipaddress.ip_address(value)
+    except ValueError:
+        raise ConfigError(f"{field} requires a valid IP address") from None
+
+
 @dataclass(frozen=True)
 class Config:
     interface: str
@@ -35,27 +46,30 @@ class Config:
     def load(cls, path):
         with open(path, encoding="utf-8") as stream:
             config = cls(**json.load(stream))
-        network = ipaddress.ip_network(config.lan_network)
+        try:
+            network = ipaddress.ip_network(config.lan_network)
+        except ValueError:
+            raise ConfigError("lan_network must be a valid network with no host bits set") from None
         if network.version != 4 or not any(network.subnet_of(lan) for lan in PRIVATE_LANS):
-            raise ValueError("lan_network must be an explicit RFC1918 IPv4 subnet")
+            raise ConfigError("lan_network must be an explicit RFC1918 IPv4 subnet")
         if not re.fullmatch(r"en[0-9]+", config.interface):
-            raise ValueError("interface must name a macOS Ethernet or Wi-Fi interface")
+            raise ConfigError("interface must name a macOS Ethernet or Wi-Fi interface")
         if not 1024 <= config.listen_port <= 65535 or not 1 <= config.upstream_port <= 65535:
-            raise ValueError("invalid port")
+            raise ConfigError("listen_port must be 1024..65535 and upstream_port must be 1..65535")
         if not config.allowed_sources or len(config.allowed_sources) > 32:
-            raise ValueError("require between 1 and 32 exact source addresses")
+            raise ConfigError("allowed_sources requires between 1 and 32 exact source addresses")
         for source in config.allowed_sources:
-            address = ipaddress.ip_address(source)
+            address = configured_address(source, "allowed_sources")
             if address not in network or address in (network.network_address, network.broadcast_address):
-                raise ValueError("source must be a host address within lan_network")
-        if ipaddress.ip_address(config.router_ip) not in network or normalize_mac(config.router_mac) is None:
-            raise ValueError("require a router address and MAC identity for this LAN")
+                raise ConfigError("allowed_sources must contain host addresses within lan_network")
+        if configured_address(config.router_ip, "router_ip") not in network or normalize_mac(config.router_mac) is None:
+            raise ConfigError("require a valid router_ip and router_mac for this LAN")
         if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?", config.upstream_host):
-            raise ValueError("invalid upstream hostname")
+            raise ConfigError("upstream_host must be a valid hostname")
         if not 1 <= config.max_clients <= 32 or not 0 < config.connect_timeout <= 60:
-            raise ValueError("invalid client or connect limit")
+            raise ConfigError("max_clients must be 1..32 and connect_timeout must be positive and at most 60")
         if not 1 <= config.idle_timeout <= 3600:
-            raise ValueError("invalid idle timeout")
+            raise ConfigError("idle_timeout must be 1..3600")
         return config
 
 
@@ -207,6 +221,10 @@ def main():
         config = Config.load(args.config)
     except OSError as error:
         parser.error(f"cannot read --config: {error.strerror}")
+    except json.JSONDecodeError as error:
+        parser.error(f"invalid --config JSON at line {error.lineno} column {error.colno}: {error.msg}")
+    except ConfigError as error:
+        parser.error(f"invalid --config: {error}")
     except (TypeError, ValueError):
         parser.error("invalid --config: check JSON fields and network settings")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")

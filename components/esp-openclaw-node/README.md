@@ -426,10 +426,11 @@ submitting another control request.
 
 ### Supported Connect Sources
 
-The public API exposes five caller-chosen connect sources:
+The public API exposes six caller-chosen connect sources:
 
 - `ESP_OPENCLAW_NODE_CONNECT_SOURCE_SAVED_SESSION`
 - `ESP_OPENCLAW_NODE_CONNECT_SOURCE_SETUP_CODE`
+- `ESP_OPENCLAW_NODE_CONNECT_SOURCE_DEVICE_TOKEN`
 - `ESP_OPENCLAW_NODE_CONNECT_SOURCE_GATEWAY_TOKEN`
 - `ESP_OPENCLAW_NODE_CONNECT_SOURCE_GATEWAY_PASSWORD`
 - `ESP_OPENCLAW_NODE_CONNECT_SOURCE_NO_AUTH`
@@ -438,6 +439,7 @@ Field requirements for `esp_openclaw_node_connect_request_t`:
 
 - `SAVED_SESSION`: `gateway_uri = NULL`, `value = NULL`
 - `SETUP_CODE`: `gateway_uri = NULL`, `value = <setup code>`
+- `DEVICE_TOKEN`: `gateway_uri = <ws://...|wss://...>`, `value = <role-scoped device token>`
 - `GATEWAY_TOKEN`: `gateway_uri = <ws://...|wss://...>`, `value = <token>`
 - `GATEWAY_PASSWORD`: `gateway_uri = <ws://...|wss://...>`,
 `value = <password>`
@@ -445,7 +447,7 @@ Field requirements for `esp_openclaw_node_connect_request_t`:
 
 When a connect attempt begins, the component resolves auth material like this:
 
-- saved session: send `auth.deviceToken`
+- saved session or explicit device token: send `auth.deviceToken`
 - explicit gateway token: send `auth.token`
 - explicit gateway password: send `auth.password`
 - explicit no-auth: omit the `auth` object
@@ -815,8 +817,9 @@ records or diagnose a failure from an absent record when INFO is disabled.
 
 The component supports both `ws://` and `wss://`.
 
-For private roots, CA replacement and the limits of changing a saved endpoint,
-see [Private-CA Gateways and endpoint changes](../../docs/private-ca-gateways.md).
+To [move a paired node to private-CA WSS](../../docs/private-ca-gateways.md),
+test the new endpoint before reprovisioning. A saved-session request cannot
+override its URI, and firmware does not roll back the change automatically.
 
 For `wss://`, one of these trust paths must be configured:
 
@@ -835,8 +838,7 @@ Useful fields in `esp_openclaw_node_config_t`:
 - `tls_common_name`
 - `skip_cert_common_name_check`
 
-`skip_cert_common_name_check` is available for local development, but should
-stay disabled for production-like deployments.
+Keep `skip_cert_common_name_check = false` to verify the server hostname.
 
 ### Examples and Reconnect Policy
 

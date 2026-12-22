@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Link the unsupported Waveshare 1.75C community port and document its Talk limitations. Thanks to @erazor83 for the hardware measurements (#92, #102).
+- Document how to move a paired node to private-CA WSS, rotate trust and recover manually after an interruption. Thanks to @DonnieFi (#236).
 
 ## 1.4.0 - 2026-12-21
 

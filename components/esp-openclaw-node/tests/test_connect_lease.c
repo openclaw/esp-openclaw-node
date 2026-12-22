@@ -18,11 +18,8 @@ enum { ESP_OPENCLAW_NODE_PENDING_CONTROL_REQUEST_NONE,
        ESP_OPENCLAW_NODE_PENDING_CONTROL_REQUEST_CONNECT,
        ESP_OPENCLAW_NODE_PENDING_CONTROL_REQUEST_DISCONNECT };
 typedef int esp_openclaw_node_pending_control_request_t;
-enum { ESP_OPENCLAW_NODE_CONNECT_SOURCE_KIND_NONE,
-       ESP_OPENCLAW_NODE_CONNECT_SOURCE_KIND_SAVED_SESSION,
-       ESP_OPENCLAW_NODE_CONNECT_SOURCE_KIND_NO_AUTH };
+#include "source_types.inc"
 enum { ESP_OPENCLAW_NODE_WORK_MSG_REQUEST_CONNECT, ESP_OPENCLAW_NODE_WORK_MSG_REQUEST_DISCONNECT };
-typedef struct { int kind; char *gateway_uri, *secret; } esp_openclaw_node_connect_request_source_t;
 typedef struct { char *gateway_uri; bool present; unsigned version; char *device_token; } esp_openclaw_node_persisted_session_t;
 typedef struct {
     int type;
@@ -93,21 +90,17 @@ static void esp_openclaw_node_clear_connect_source_struct(esp_openclaw_node_conn
 static void esp_openclaw_node_move_connect_source_struct(esp_openclaw_node_connect_request_source_t *out,
                                                        esp_openclaw_node_connect_request_source_t *in)
 { esp_openclaw_node_clear_connect_source_struct(out); *out = *in; memset(in, 0, sizeof(*in)); }
-static esp_err_t esp_openclaw_node_build_connect_source_from_request(const esp_openclaw_node_connect_request_t *in,
-                                                                    esp_openclaw_node_connect_request_source_t *out)
+/* Only the setup-code decoder is simulated. The request builder owns URI selection. */
+static esp_err_t parse_setup_code(const char *code, esp_openclaw_node_connect_request_source_t *out)
 {
-    assert(!locked);
-    out->kind = in->source == ESP_OPENCLAW_NODE_CONNECT_SOURCE_SAVED_SESSION
-        ? ESP_OPENCLAW_NODE_CONNECT_SOURCE_KIND_SAVED_SESSION : ESP_OPENCLAW_NODE_CONNECT_SOURCE_KIND_NO_AUTH;
-    /* Setup-code decoding is outside this lifecycle fixture. */
-    if (in->source == ESP_OPENCLAW_NODE_CONNECT_SOURCE_SETUP_CODE)
-        out->gateway_uri = strdup("wss://setup.example");
-    else if (in->gateway_uri) out->gateway_uri = strdup(in->gateway_uri);
+    assert(!locked && code != NULL);
+    out->kind = ESP_OPENCLAW_NODE_CONNECT_SOURCE_KIND_BOOTSTRAP_TOKEN;
+    out->gateway_uri = strdup("wss://setup.example");
+    out->secret = strdup("synthetic-bootstrap");
     if (during_build) during_build();
     return ESP_OK;
 }
-static esp_err_t validate_connect_source(const esp_openclaw_node_connect_request_source_t *source)
-{ return source->kind ? ESP_OK : ESP_ERR_INVALID_ARG; }
+#include "request.inc"
 static esp_err_t esp_openclaw_node_validate_tls_preflight(const esp_openclaw_node_config_t *config, const char *uri)
 { (void)config; assert(uri); return ESP_OK; }
 #define esp_err_to_name(err) "fixture"
@@ -139,8 +132,6 @@ static void esp_openclaw_node_clear_session_wait_state_locked(esp_openclaw_node_
 { assert(locked); node->pending_connect_id[0] = '\0'; }
 static const char *connect_diagnostic_role(esp_openclaw_node_handle_t node)
 { (void)node; return "test"; }
-static const char *esp_openclaw_node_trimmed_or_null(const char *text) { return text; }
-static char *esp_openclaw_node_duplicate_string(const char *text) { return strdup(text); }
 static esp_err_t store_result;
 static esp_err_t esp_openclaw_node_persisted_session_store(const char *role,
     esp_openclaw_node_persisted_session_t *session, const esp_openclaw_node_persisted_session_t *update)
@@ -189,6 +180,9 @@ static const esp_openclaw_node_connect_request_t explicit_request = {
 };
 static const esp_openclaw_node_connect_request_t saved_request = {
     .source = ESP_OPENCLAW_NODE_CONNECT_SOURCE_SAVED_SESSION,
+};
+static const esp_openclaw_node_connect_request_t setup_request = {
+    .source = ESP_OPENCLAW_NODE_CONNECT_SOURCE_SETUP_CODE, .value = "synthetic-code",
 };
 static void initialize(esp_openclaw_node_handle_t node, int state)
 {
@@ -299,6 +293,22 @@ static void test_unleased_replacement_reserves_control(void)
     assert(start_count == 1 && node.state == ESP_OPENCLAW_NODE_INTERNAL_CONNECTING);
     cleanup(&node);
 }
+static void test_endpoint_override_rejected(void)
+{
+    struct esp_openclaw_node node;
+    initialize(&node, ESP_OPENCLAW_NODE_INTERNAL_IDLE);
+    esp_openclaw_node_connect_request_t request = saved_request;
+    request.gateway_uri = "wss://replacement.example";
+    assert(esp_openclaw_node_request_connect(&node, &request) == ESP_ERR_INVALID_ARG);
+    request = setup_request;
+    request.gateway_uri = "wss://replacement.example";
+    assert(esp_openclaw_node_request_connect(&node, &request) == ESP_ERR_INVALID_ARG);
+    assert(!queued && start_count == 0 && store_count == 0);
+    assert(esp_openclaw_node_request_connect(&node, &setup_request) == ESP_OK);
+    dispatch(&node);
+    assert(strcmp(node.active_connect_source.gateway_uri, "wss://setup.example") == 0);
+    cleanup(&node);
+}
 static void test_preparation_races(void)
 {
     struct esp_openclaw_node node;
@@ -311,7 +321,7 @@ static void test_preparation_races(void)
     assert(esp_openclaw_node_request_connect(&node, &saved_request) == ESP_ERR_INVALID_STATE);
     assert(strcmp(node.persisted_session.gateway_uri, "wss://old.example") == 0 && !queued);
     during_load = NULL; during_build = cycle_lease;
-    assert(esp_openclaw_node_request_connect(&node, &explicit_request) == ESP_ERR_INVALID_STATE && !queued);
+    assert(esp_openclaw_node_request_connect(&node, &setup_request) == ESP_ERR_INVALID_STATE && !queued);
     during_build = NULL;
     assert(esp_openclaw_node_request_connect(&node, &explicit_request) == ESP_OK);
     esp_openclaw_node_connect_lease_t lease;
@@ -799,7 +809,7 @@ static void test_gateway_setup_cancel_and_success_race(void)
 int main(void)
 {
     test_lease_lifetime(); test_owned_queue_and_replacement();
-    test_unleased_replacement_reserves_control(); test_preparation_races();
+    test_unleased_replacement_reserves_control(); test_endpoint_override_rejected(); test_preparation_races();
     test_tracked_results(); test_old_success_does_not_complete_replacement(); test_saved_effect_survives_failure();
     test_queued_cancel_preserves_connection(); test_cancel_during_start_and_cleanup();
     test_cancel_during_replacement(); test_cancel_fences_token_writes();

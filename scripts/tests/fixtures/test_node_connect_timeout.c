@@ -36,6 +36,7 @@ typedef struct node *esp_openclaw_node_handle_t;
 typedef struct { esp_openclaw_node_handle_t node; uint32_t transport_id; } esp_openclaw_node_transport_event_ctx_t;
 typedef struct {
     const char *uri, *cert_pem, *cert_common_name;
+    int (*crt_bundle_attach)(void *);
     bool disable_auto_reconnect, keep_alive_enable, skip_cert_common_name_check;
     int network_timeout_ms, ping_interval_sec, pingpong_timeout_sec;
     int keep_alive_idle, keep_alive_interval, keep_alive_count;
@@ -48,6 +49,11 @@ typedef struct {
     esp_err_t (*register_events)(void *, int, handler_t, void *);
     esp_err_t (*client_start)(void *);
 } ops_t;
+typedef struct {
+    const char *tls_cert_pem, *tls_common_name, *role;
+    int tls_cert_len;
+    bool use_cert_bundle, skip_cert_common_name_check;
+} esp_openclaw_node_config_t;
 struct node {
     int state;
     uint64_t active_connect_attempt_id;
@@ -57,8 +63,7 @@ struct node {
     int64_t connect_started_ms;
     source_t active_connect_source;
     struct { const char *gateway_uri; } persisted_session;
-    struct { const char *tls_cert_pem, *tls_common_name, *role; int tls_cert_len;
-        bool use_cert_bundle, skip_cert_common_name_check; } config;
+    esp_openclaw_node_config_t config;
     const ops_t *websocket_client_ops;
     uint32_t next_transport_id, active_transport_id, fatal_transport_id, failed_receive_transport_id, disconnected_transport_id;
     esp_err_t fatal_transport_err, disconnected_transport_err;
@@ -95,8 +100,9 @@ static void esp_openclaw_node_unlock_state(esp_openclaw_node_handle_t node) { (v
 static int64_t esp_timer_get_time(void) { return now_ms * 1000; }
 static const char *esp_openclaw_node_trimmed_or_null(const char *text) { return text; }
 static char *esp_openclaw_node_duplicate_string(const char *text) { return strdup(text); }
-static esp_err_t esp_openclaw_node_validate_tls_preflight(const void *config, const char *uri)
-{ (void)config; assert(strncmp(uri, "ws://", 5) == 0); return ESP_OK; }
+#define CONFIG_MBEDTLS_CERTIFICATE_BUNDLE 1
+static int esp_crt_bundle_attach(void *ctx) { (void)ctx; return ESP_OK; }
+#include "tls_preflight.inc"
 static void websocket_event_handler(void *ctx, int base, int32_t event, void *data)
 { (void)ctx; (void)base; (void)event; (void)data; }
 static void esp_openclaw_node_transport_start_begin(const char *role) { (void)role; }
@@ -114,6 +120,7 @@ static void esp_openclaw_node_cleanup_transport_instance(esp_openclaw_node_handl
     node->ws = NULL;
     node->active_transport_id = 0;
     node->client_started = false;
+    node->active_connect_source = (source_t){0};
     esp_openclaw_node_clear_session_wait_state_locked(node);
 }
 static void esp_openclaw_node_complete_connect_failed(esp_openclaw_node_handle_t node,
@@ -135,8 +142,18 @@ static void esp_openclaw_node_move_connect_source_struct(source_t *dst, source_t
 { *dst = *src; memset(src, 0, sizeof(*src)); }
 static bool esp_openclaw_node_state_is_connecting(int state)
 { return state == ESP_OPENCLAW_NODE_INTERNAL_CONNECTING; }
+static const char *expected_uri = "ws://synthetic.example/ws";
+static const char *expected_pem;
+static bool expect_bundle;
 static void *client_init(const esp_websocket_client_config_t *config)
-{ assert(strcmp(config->uri, "ws://synthetic.example/ws") == 0); return &fake_client; }
+{
+    assert(strcmp(config->uri, expected_uri) == 0);
+    assert(config->cert_pem == expected_pem && config->cert_len == 0);
+    if (expect_bundle) assert(config->crt_bundle_attach == esp_crt_bundle_attach);
+    else assert(config->crt_bundle_attach == NULL);
+    assert(config->cert_common_name == NULL && !config->skip_cert_common_name_check);
+    return &fake_client;
+}
 static int register_events(void *ws, int event, handler_t callback, void *ctx)
 { assert(ws == &fake_client && event == WEBSOCKET_EVENT_ANY && callback && ctx);
     if (revoke_during_init) authority_live = false;
@@ -201,6 +218,33 @@ int main(int argc, char **argv)
     const ops_t ops = {client_init, register_events, client_start};
     struct node node = {.state = ESP_OPENCLAW_NODE_INTERNAL_IDLE, .websocket_client_ops = &ops,
         .failed_receive_transport_id = 99};
+    if (strcmp(argv[1], "private-ca") == 0) {
+        node.state = ESP_OPENCLAW_NODE_INTERNAL_CONNECTING;
+        node.persisted_session.gateway_uri = expected_uri;
+        expected_uri = "wss://gateway.example/ws";
+        const source_t setup = {ESP_OPENCLAW_NODE_CONNECT_SOURCE_KIND_BOOTSTRAP_TOKEN, expected_uri};
+        node.active_connect_source = setup;
+        assert(esp_openclaw_node_start_transport_for_active_source(&node) == ESP_ERR_INVALID_STATE);
+        assert(starts == 0 && node.ws == NULL);
+
+        node.config.use_cert_bundle = true;
+        node.config.tls_cert_pem = expected_pem = "synthetic private CA";
+        assert(esp_openclaw_node_start_transport_for_active_source(&node) == ESP_OK);
+        esp_openclaw_node_cleanup_transport_instance(&node, true);
+        node.active_connect_source = setup;
+        node.config.tls_cert_pem = expected_pem = NULL;
+        expect_bundle = true;
+        assert(esp_openclaw_node_start_transport_for_active_source(&node) == ESP_OK);
+        esp_openclaw_node_cleanup_transport_instance(&node, true);
+
+        /* Starting the new transport alone did not replace the saved endpoint. */
+        node.active_connect_source = (source_t){ESP_OPENCLAW_NODE_CONNECT_SOURCE_KIND_SAVED_SESSION, NULL};
+        expected_uri = "ws://synthetic.example/ws";
+        expect_bundle = false;
+        assert(esp_openclaw_node_start_transport_for_active_source(&node) == ESP_OK);
+        esp_openclaw_node_cleanup_transport_instance(&node, true);
+        return 0;
+    }
     if (strcmp(argv[1], "revoked-during-init") == 0 || strcmp(argv[1], "destroy-during-init") == 0) {
         node.state = ESP_OPENCLAW_NODE_INTERNAL_CONNECTING;
         node.active_connect_attempt_id = node.connect_attempt.id = 1;

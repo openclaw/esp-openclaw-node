@@ -76,6 +76,8 @@ static void run(const char *text, size_t expiry, bool accepted) {
 }
 
 int main(void) {
+    char *help[] = {"reader", "setup-code", "--help"};
+    assert(reader_command(3, help) == 0 && submitted == 0 && consumed == 0);
     run("synthetic-bootstrap\n", 0, true); assert(strcmp(received, "synthetic-bootstrap") == 0);
     run("\nsynthetic-bootstrap\n", 0, true); assert(strcmp(received, "synthetic-bootstrap") == 0);
     run("synthetic-bootstrap\n", 4, false);

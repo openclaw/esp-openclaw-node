@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compile legacy board initializers against the real public room-node header."""
 
+import argparse
 from pathlib import Path
 import subprocess
 import tempfile
@@ -61,6 +62,7 @@ int main(void)
 
 
 def main():
+    argparse.ArgumentParser(description=__doc__).parse_args()
     include = Path(__file__).resolve().parents[1] / "include"
     with tempfile.TemporaryDirectory(prefix="room-audio-port-") as directory:
         root = Path(directory)

@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ $# == 1 && ( $1 == --help || $1 == -h ) ]]; then
+  echo "Usage: publish_web_firmware.sh (no arguments; uses the web firmware workflow environment)"
+  exit 0
+fi
+if [[ $# != 0 ]]; then
+  echo "Unexpected argument. Run publish_web_firmware.sh --help for usage." >&2
+  exit 2
+fi
+
 # Use the queued stage job's verified tag object, release identity and CI attempt.
 # Read fresh GitHub state immediately before each remote write.
 verify_release() {

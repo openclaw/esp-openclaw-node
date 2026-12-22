@@ -5,17 +5,21 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank, nonblank_path
 
 
 def main():
     tests = Path(__file__).resolve().parent
     repo = tests.parents[2]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--idf-path", type=Path, default=Path(os.environ.get("IDF_PATH", Path.home() / "esp-idf")))
-    parser.add_argument("--cjson-dir", type=Path, default=repo / "components/esp-openclaw-node/test_apps/esp_openclaw_node_unity_tests/managed_components/espressif__cjson/cJSON")
-    parser.add_argument("--webrtc-dir", type=Path, default=repo / "third_party/esp-webrtc-solution", help="Read-only pinned SDK checkout (also supports unpopulated worktree submodules)")
-    parser.add_argument("--filter", default="")
+    parser.add_argument("--idf-path", type=nonblank_path, default=os.environ.get("IDF_PATH", Path.home() / "esp-idf"))
+    parser.add_argument("--cjson-dir", type=nonblank_path, default=repo / "components/esp-openclaw-node/test_apps/esp_openclaw_node_unity_tests/managed_components/espressif__cjson/cJSON")
+    parser.add_argument("--webrtc-dir", type=nonblank_path, default=repo / "third_party/esp-webrtc-solution", help="Read-only pinned SDK checkout (also supports unpopulated worktree submodules)")
+    parser.add_argument("--filter", type=nonblank)
     parser.add_argument("--transcription", action="store_true", help="Run the transcription-only RPC lifecycle suite")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sanitize", action="store_true")
@@ -52,7 +56,7 @@ def main():
             "-lm", "-o", str(binary),
         ]
         subprocess.run(command, check=True)
-        return subprocess.run([str(binary), args.filter]).returncode
+        return subprocess.run([str(binary), args.filter or ""]).returncode
 
 
 if __name__ == "__main__":

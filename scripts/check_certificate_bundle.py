@@ -3,15 +3,18 @@
 
 import argparse
 import hashlib
-from pathlib import Path
 import struct
+
+from cli_args import nonblank_path
 
 
 # The SDK stores only DER subject + SubjectPublicKeyInfo, not full certificates.
-# These hashes identify the two removed roots in that compact representation.
+# These hashes identify the excluded roots in that compact representation.
 REMOVED_ANCHORS = {
     "4216f920b2a81ec8f89bccd93195b5cc05a6a121e269310bff0a37722f13c553": "AAA Certificate Services",
     "98ad944fa2a5bb2dddb76050690d9acffa4af0a9684fab3c1acc3e5e9ce58425": "emSign ECC Root CA - G3",
+    "ccb6cdfecf7de18d1bd25e88950d436c85195a9176507bbf69883865bda5360b": "emSign Root CA - C1",
+    "7787db2349664d6d38541977225c6ca7429024291f2caad5be9393d26300a04c": "emSign ECC Root CA - C3",
 }
 
 
@@ -36,7 +39,7 @@ def check_bundle(data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bundle", type=Path, required=True)
+    parser.add_argument("--bundle", type=nonblank_path, required=True)
     arguments = parser.parse_args()
     try:
         count = check_bundle(arguments.bundle.read_bytes())

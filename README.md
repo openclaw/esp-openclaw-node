@@ -29,4 +29,10 @@ See the [Component README](./components/esp-openclaw-node/README.md) for more de
 2. Choose an example from [Examples](./examples/README.md).
 3. Use [Troubleshooting](./docs/troubleshooting.md) if the node pairs, connects, or advertises commands differently than expected.
 
+Use `--help` on a USB command or host tool to see its arguments. For host
+tests, omit an optional filter to run all cases. Use `.` to select the current
+directory explicitly. Blank paths and filters are rejected before running a
+test or writing output. Firmware packaging accepts an empty `--pr-head-sha`
+for push builds, which have no pull request.
+
 For interface design feedback, start with the [interactive device flow explorer](./docs/design/watch-dial-ux-flows.html), the [watch and Dial interaction plan](./docs/design/watch-dial-interaction-plan.md) and [annotated layout board](./docs/design/watch-dial-ux-plan.html). The [source research and earlier explorer](./docs/design/watch-dial-ux.md) remain available as reference.

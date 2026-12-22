@@ -40,6 +40,10 @@ Run with Python 3.10 or later:
 python3 scripts/lan_tls_relay.py --config /path/to/private/config.json
 ```
 
+If the relay rejects the file, check the reported JSON line and column or
+the named network setting. Diagnostics omit the configured values. Ctrl-C
+stops the listener and closes active forwards.
+
 For a persistent deployment, install the helper in a dedicated user directory
 and create a separate user LaunchAgent. Use absolute paths for Python, the
 helper, and its configuration. Set `RunAtLoad`, `KeepAlive`, and a restart

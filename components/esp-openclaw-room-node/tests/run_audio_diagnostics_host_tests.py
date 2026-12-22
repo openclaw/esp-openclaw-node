@@ -4,14 +4,18 @@
 import argparse
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank_path
 
 
 def main():
     tests = Path(__file__).resolve().parent
     component = tests.parent
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--feed-source", type=Path, default=component / "room_aec_src.c")
+    parser.add_argument("--feed-source", type=nonblank_path, default=component / "room_aec_src.c")
     args = parser.parse_args()
     source = args.feed_source.read_text()
     start = source.index("static int audio_aec_feed_data(")

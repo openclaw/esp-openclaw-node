@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the production character classifier with independent synthetic strokes."""
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ import tempfile
 
 
 def main():
+    argparse.ArgumentParser(description=__doc__).parse_args()
     component = Path(__file__).resolve().parents[1]
     model = component / "assets/handwriting_english36.bin"
     metrics = json.loads((component / "assets/handwriting_english36/metrics.json").read_text())

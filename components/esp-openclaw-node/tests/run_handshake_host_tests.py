@@ -9,8 +9,11 @@ import tempfile
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cjson-dir", type=Path, required=True)
+    parser.add_argument("--cjson-dir", required=True)
     args = parser.parse_args()
+    if not args.cjson_dir.strip():
+        parser.error("--cjson-dir requires a nonblank path")
+    args.cjson_dir = Path(args.cjson_dir)
     component = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(prefix="handshake-test-") as directory:
         work = Path(directory)

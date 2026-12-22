@@ -11,6 +11,9 @@ import sys
 import tempfile
 import threading
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank_path
+
 
 def verify_network(binary):
     records = []
@@ -92,13 +95,13 @@ def main():
     tests = Path(__file__).resolve().parent
     repo = tests.parents[2]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cjson-dir", type=Path, default=repo / "components/esp-openclaw-node/test_apps/esp_openclaw_node_unity_tests/managed_components/espressif__cjson/cJSON")
-    parser.add_argument("--webrtc-dir", type=Path, default=repo / "third_party/esp-webrtc-solution")
-    parser.add_argument("--talk-source", type=Path, default=tests.parent / "src/esp_openclaw_talk.c",
+    parser.add_argument("--cjson-dir", type=nonblank_path, default=repo / "components/esp-openclaw-node/test_apps/esp_openclaw_node_unity_tests/managed_components/espressif__cjson/cJSON")
+    parser.add_argument("--webrtc-dir", type=nonblank_path, default=repo / "third_party/esp-webrtc-solution")
+    parser.add_argument("--talk-source", type=nonblank_path, default=tests.parent / "src/esp_openclaw_talk.c",
                         help="Production source override for baseline regression reproduction")
-    parser.add_argument("--build-dir", type=Path, help="Retain a native build outside the repository")
+    parser.add_argument("--build-dir", type=nonblank_path, help="Retain a native build outside the repository")
     args = parser.parse_args()
-    if "IDF_PATH" not in os.environ:
+    if not os.environ.get("IDF_PATH", "").strip():
         parser.error("Activate an ESP-IDF installation with export.sh first")
     idf = Path(os.environ["IDF_PATH"])
     if not (args.cjson_dir / "cJSON.c").is_file():

@@ -33,7 +33,8 @@ while both node and operator sessions are connected on the 1.75C.
 ## Browser USB installation
 
 The [web USB installer](../docs/web-usb-install.md) stages stable-release firmware
-for the generic ESP32-S3, ESP-BOX-3, and M5Dial profiles. Availability requires an
+for the generic ESP32-S3, ESP-BOX-3, M5Dial, original M5StickC and original
+LILYGO T-Embed profiles. Availability requires an
 authorized installer publication; other example firmware remains available below.
 
 ## CI Firmware Downloads

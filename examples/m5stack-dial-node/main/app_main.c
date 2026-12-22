@@ -20,6 +20,7 @@
 #include "driver/ledc.h"
 #include "esp_check.h"
 #include "esp_console.h"
+#include "esp_openclaw_repl_args.h"
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "esp_openclaw_node.h"
@@ -918,6 +919,7 @@ static void node_event(esp_openclaw_node_handle_t client, esp_openclaw_node_even
 
 static int local_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "local <command> <JSON object>")) return 0;
     if (argc != 3) {
         printf("usage: local <command> <JSON object>\n");
         return 1;
@@ -941,7 +943,7 @@ static int local_command(int argc, char **argv)
 
 static int reader_command(int argc, char **argv)
 {
-    (void)argv;
+    if (esp_openclaw_repl_help(argc, argv, "reader")) return 0;
     if (argc != 1) {
         printf("usage: reader\n");
         return 1;
@@ -957,6 +959,7 @@ static int reader_command(int argc, char **argv)
 
 static int agents_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "agents [refresh [offset]]")) return 0;
     if (argc > 1) {
         char *end = NULL;
         errno = 0;
@@ -997,6 +1000,11 @@ static int agents_command(int argc, char **argv)
 
 static int conversations_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "conversations [open <agent> | refresh <offset> | preview <index> | close]")) return 0;
+    if (argc == 3 && esp_openclaw_repl_blank(argv[2])) {
+        puts("expected a nonblank agent ID, offset or index");
+        return 1;
+    }
     esp_openclaw_reader_conversations_t *snapshot = malloc(sizeof(*snapshot));
     if (snapshot == NULL) return 1;
     esp_err_t err = ESP_OK;

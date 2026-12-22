@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Validate immutable release source without publishing anything."""
+import argparse
 import datetime
 import json
 import os
@@ -29,6 +30,7 @@ def notes_for(text, version):
 
 
 def main():
+    argparse.ArgumentParser(description=__doc__).parse_args()
     dry = os.environ.get("DRY_RUN") == "true"
     text = Path("components/esp-openclaw-node/CHANGELOG.md").read_text()
     version = os.environ.get("VERSION", "").removeprefix("v")

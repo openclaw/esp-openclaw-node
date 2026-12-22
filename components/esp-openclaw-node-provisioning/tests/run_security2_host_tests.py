@@ -4,12 +4,16 @@
 import argparse
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank_path
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--idf-path", type=Path, required=True)
+    parser.add_argument("--idf-path", type=nonblank_path, required=True)
     args = parser.parse_args()
     tests = Path(__file__).resolve().parent
     component = tests.parent

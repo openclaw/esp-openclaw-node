@@ -86,6 +86,8 @@ jobs:
             examples/esp32-node/tests/test_compact_input.c -o /tmp/compact_input_test
           /tmp/compact_input_test
           python3 -B -m unittest discover -s scripts/tests -p test_lan_tls_relay.py -v
+          python3 -B -m unittest discover -s scripts/tests -p test_repl_commands.py -v
+          python3 -B -m unittest discover -s scripts/tests -p test_cli_arguments.py -v
           python3 -B -m unittest discover -s scripts/tests -p test_node_disconnect_queue.py -v
           cc -std=c11 -Wall -Wextra -Werror \
             -I examples/m5stack-dial-node/main \
@@ -218,6 +220,10 @@ jobs:
             if [ "${{ matrix.name }}" != "component-test-app-build" ]; then
               python3 ../../scripts/check_certificate_bundle.py \
                 --bundle build/esp-idf/mbedtls/x509_crt_bundle
+            fi &&
+            if [ "${{ matrix.name }}" = "esp32-node" ]; then
+              python3 ../../scripts/update_certificate_bundle.py --idf-path "$IDF_PATH" --output build/public-roots.pem &&
+              cmp ../../certificates/public-roots.pem build/public-roots.pem
             fi &&
             if [ "${{ matrix.name }}" = "m5stack-tab5-room-node" ]; then
               for hook in esp_openclaw_node_transport_start_begin esp_openclaw_node_transport_start_end; do

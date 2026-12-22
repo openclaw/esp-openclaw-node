@@ -3,15 +3,19 @@
 
 import argparse
 import hashlib
-from pathlib import Path
 import re
 import ssl
+
+from cli_args import nonblank_path
 
 
 REMOVED_ROOTS = {
     # Debian DSA-6572-1: remove these anchors to reject the eMudhra incident chains.
     "d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4",
     "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b",
+    # ESP-IDF also moved emSign C1 and C3 to its deprecated bundle.
+    "125609aa301da0a249b97a8239cb6a34216f44dcac9f3954b14292f2e8c8608f",
+    "bc4d809b15189d78db3e1d8cf4f9726a795da1643ca5f1358e1ddb0edc0d7eb3",
 }
 CERTIFICATE = re.compile(rb"-----BEGIN CERTIFICATE-----\r?\n.*?-----END CERTIFICATE-----\r?\n?", re.S)
 
@@ -39,8 +43,8 @@ def filtered_bundle(idf_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--idf-path", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--idf-path", type=nonblank_path, required=True)
+    parser.add_argument("--output", type=nonblank_path, required=True)
     arguments = parser.parse_args()
     arguments.output.write_bytes(filtered_bundle(arguments.idf_path))
 

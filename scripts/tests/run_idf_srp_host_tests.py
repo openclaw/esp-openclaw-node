@@ -9,12 +9,13 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import idf_srp_salt as guard
+from cli_args import nonblank_path
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--idf-path", type=Path, required=True)
-    parser.add_argument("--mbedtls-path", type=Path)
+    parser.add_argument("--idf-path", type=nonblank_path, required=True)
+    parser.add_argument("--mbedtls-path", type=nonblank_path)
     args = parser.parse_args()
     tests = Path(__file__).resolve().parent
     srp = args.idf_path / "components/protocomm/src/crypto/srp6a"

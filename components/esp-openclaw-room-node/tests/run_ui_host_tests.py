@@ -9,6 +9,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank_path
+
 
 SDK_HEADERS = {
     "esp_wifi.h": "typedef struct { int unused; } wifi_ap_record_t;",
@@ -67,10 +70,10 @@ size_t strlcpy(char *, const char *, size_t);
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lvgl-dir", type=Path, required=True, help="Read-only LVGL 9 source directory")
-    parser.add_argument("--cjson-dir", type=Path, help="Read-only cJSON source directory; defaults to the sibling managed component")
-    parser.add_argument("--snapshot", type=Path, help="Optional synthetic Tab5 framebuffer in PPM format")
-    parser.add_argument("--watch-snapshot", type=Path, help="Optional synthetic watch framebuffer in PPM format")
+    parser.add_argument("--lvgl-dir", type=nonblank_path, required=True, help="Read-only LVGL 9 source directory")
+    parser.add_argument("--cjson-dir", type=nonblank_path, help="Read-only cJSON source directory; defaults to the sibling managed component")
+    parser.add_argument("--snapshot", type=nonblank_path, help="Optional synthetic Tab5 framebuffer in PPM format")
+    parser.add_argument("--watch-snapshot", type=nonblank_path, help="Optional synthetic watch framebuffer in PPM format")
     parser.add_argument("--without-heading-font", action="store_true", help="Exercise the supported 14px heading fallback")
     args = parser.parse_args()
     lvgl = args.lvgl_dir.resolve()

@@ -2,6 +2,7 @@
 #include "compact_workspace_console.h"
 #include "compact_board.h"
 #include "esp_console.h"
+#include "esp_openclaw_repl_args.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +10,7 @@
 
 static int workspace_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "workspace status | <home|next|previous|select> <workspaceRevision>")) return 0;
     if (argc == 2 && strcmp(argv[1], "status") == 0) {
         char *json = NULL;
         esp_err_t err = compact_board_console_status(&json);

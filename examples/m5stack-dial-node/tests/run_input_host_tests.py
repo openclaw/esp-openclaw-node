@@ -7,13 +7,18 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank, nonblank_path
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lvgl-dir", type=Path, required=True)
-    parser.add_argument("--snapshot-prefix", type=Path)
-    parser.add_argument("--snapshot-name", help="Capture only one named state")
+    parser.add_argument("--lvgl-dir", type=nonblank_path, required=True)
+    parser.add_argument("--snapshot-prefix", type=nonblank_path)
+    parser.add_argument("--snapshot-name", type=nonblank, help="Capture only one named state")
     args = parser.parse_args()
+    if args.snapshot_name and not args.snapshot_prefix:
+        parser.error("--snapshot-name requires --snapshot-prefix")
     lvgl = args.lvgl_dir.resolve()
     tests = Path(__file__).resolve().parent
     root = tests.parents[2]

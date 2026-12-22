@@ -8,7 +8,7 @@ Uses only the Python standard library already required by ESP-IDF.
 
 import argparse
 import math
-from pathlib import Path
+from cli_args import nonblank_path
 
 
 SCALE = 1.2
@@ -120,7 +120,7 @@ def frame_pixels():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=nonblank_path, required=True)
     assets = parser.parse_args().output_dir
     assets.mkdir(parents=True, exist_ok=True)
     pixels = bytearray()

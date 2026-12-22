@@ -11,6 +11,7 @@ import shlex
 import subprocess
 
 from idf_tab5_compat import BASE_COMMIT, git, verify_sdk_patch
+from cli_args import nonblank_path
 
 
 COMPONENT = "espressif/esp_video"
@@ -257,7 +258,7 @@ def apply_component_patch(project, component, build, idf, dependencies):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("project-path", "component-path", "build-path", "idf-path"):
-        parser.add_argument("--" + name, type=Path, required=True)
+        parser.add_argument("--" + name, type=nonblank_path, required=True)
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
     try:

@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import subprocess
 
+from cli_args import nonblank_path
+
 
 BASE_COMMIT = "362a1776ec212788fda95f75b733bfdde3a0c394"
 SOURCE_PATH = "components/spi_flash/cache_utils.c"
@@ -117,7 +119,7 @@ def apply_sdk_patch(idf, nvs_diagnostics=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--idf-path", type=Path, required=True)
+    parser.add_argument("--idf-path", type=nonblank_path, required=True)
     parser.add_argument("--verify-only", action="store_true")
     parser.add_argument("--nvs-diagnostics", action="store_true")
     arguments = parser.parse_args()

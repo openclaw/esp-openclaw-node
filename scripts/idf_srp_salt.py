@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import subprocess
 
+from cli_args import nonblank_path
+
 
 BASE_COMMIT = "90072eb93770b5edeea9fe97456a240fc71645fd"
 SOURCE_PATH = "components/protocomm/src/crypto/srp6a/esp_srp.c"
@@ -39,7 +41,7 @@ def verify_sdk(idf):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--idf-path", type=Path, required=True)
+    parser.add_argument("--idf-path", type=nonblank_path, required=True)
     parser.add_argument("--verify-only", action="store_true", help="Verification is now the default")
     args = parser.parse_args()
     try:

@@ -14,9 +14,6 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-import yaml
-
-
 COMPONENT = "esp-openclaw-node"
 NAMESPACE = "espressif"
 COMPONENT_PATH = f"components/{COMPONENT}"
@@ -46,20 +43,11 @@ def unique_mapping(pairs):
     return result
 
 
-class ManifestLoader(yaml.SafeLoader):
-    pass
-
-
 def construct_mapping(loader, node):
     return unique_mapping(
         (loader.construct_object(key), loader.construct_object(value))
         for key, value in node.value
     )
-
-
-ManifestLoader.add_constructor(
-    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, construct_mapping
-)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -86,6 +74,15 @@ def download(url, limit):
 
 
 def parse_manifest(data, expected_version, commit_sha=None):
+    import yaml
+
+    class ManifestLoader(yaml.SafeLoader):
+        pass
+
+    ManifestLoader.add_constructor(
+        yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, construct_mapping
+    )
+
     if len(data) > MAX_MANIFEST_BYTES:
         raise ReleaseError("component manifest exceeds the read limit")
     try:
@@ -210,12 +207,18 @@ def main(argv=None):
         help="verify only: retry an absent registry version ten times at 30-second intervals",
     )
     parser.add_argument(
-        "--manifest", type=Path, default=Path(COMPONENT_PATH) / "idf_component.yml"
+        "--manifest", default=f"{COMPONENT_PATH}/idf_component.yml"
     )
     args = parser.parse_args(argv)
+    if not args.manifest.strip():
+        parser.error("--manifest requires a nonblank path")
+    if not args.expected_version.strip():
+        parser.error("--expected-version requires a nonblank version")
+    if args.mode == "preflight" and args.commit_sha is not None and not args.commit_sha.strip():
+        parser.error("--commit-sha requires a nonblank value")
     try:
         print(check_release(
-            args.mode, args.manifest, args.expected_version, args.commit_sha,
+            args.mode, Path(args.manifest), args.expected_version, args.commit_sha,
             args.wait_for_propagation,
         ))
     except (ReleaseError, OSError) as error:

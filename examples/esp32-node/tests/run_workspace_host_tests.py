@@ -6,12 +6,15 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank_path
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lvgl-dir", required=True, type=Path)
-    parser.add_argument("--cjson-dir", required=True, type=Path)
-    parser.add_argument("--snapshot-prefix", type=Path)
+    parser.add_argument("--lvgl-dir", required=True, type=nonblank_path)
+    parser.add_argument("--cjson-dir", required=True, type=nonblank_path)
+    parser.add_argument("--snapshot-prefix", type=nonblank_path)
     args = parser.parse_args()
     tests = Path(__file__).resolve().parent
     root = tests.parents[2]

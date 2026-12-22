@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Exercise production preference owners across process restarts and NVS failures."""
+import argparse
 from pathlib import Path
 import subprocess
 import tempfile
 
+argparse.ArgumentParser(description=__doc__).parse_args()
 tests = Path(__file__).resolve().parent
 component = tests.parent
 with tempfile.TemporaryDirectory(prefix="ui-preferences-") as directory:

@@ -4,14 +4,18 @@
 import argparse
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank_path
 
 
 def main():
     tests = Path(__file__).resolve().parent
     component = tests.parent
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--managed-components", type=Path, required=True)
+    parser.add_argument("--managed-components", type=nonblank_path, required=True)
     parser.add_argument("--analyze", action="store_true")
     args = parser.parse_args()
     managed = args.managed_components.resolve()

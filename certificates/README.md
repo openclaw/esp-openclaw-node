@@ -8,26 +8,32 @@ custom certificate bundle support. ESP-IDF still generates the compact bundle an
 owns TLS verification. The component's `tls_cert_pem`, `use_cert_bundle`, and
 caller-selected SDK bundle settings are unchanged.
 
-This data starts with the FULL public roots from ESP-IDF v5.5.5
-(`b774170ff46c393eeb5e495ea37936038d3f4f4f`) and the selected Tab5 SDK
-(`362a1776ec212788fda95f75b733bfdde3a0c394`). Both SDKs have identical inputs:
+The 146 public roots match the FULL bundle in ESP-IDF v5.5.7
+(`90072eb93770b5edeea9fe97456a240fc71645fd`). The generator also accepts the
+selected Tab5 SDK (`362a1776ec212788fda95f75b733bfdde3a0c394`).
 
 | Input | SHA256 |
 | --- | --- |
-| `cacrt_all.pem` | `50a6277ec69113f00c5fd45f09e8b97a4b3e32daa35d3a95ab30137a55386cef` |
+| v5.5.7 `cacrt_all.pem` | `909257516c3e376619363d830c41a72ae16469762c76f02fa26df38aa797a32d` |
+| Tab5 `cacrt_all.pem` | `50a6277ec69113f00c5fd45f09e8b97a4b3e32daa35d3a95ab30137a55386cef` |
 | `cacrt_local.pem` | `98154a7a09134484dc889e725b95a030d423b7b09cb0b3d219ac3fcc8e07f29e` |
 
-Following [Debian DSA-6572-1](https://lists.debian.org/debian-security-announce/2026/msg00487.html),
-it removes only these certificate identities:
+For older SDK inputs, the generator excludes AAA and G3 following
+[Debian DSA-6572-1](https://lists.debian.org/debian-security-announce/2026/msg00487.html)
+and C1 and C3 following [ESP-IDF's move to the deprecated bundle](https://github.com/espressif/esp-idf/commit/23a8b4396557938d3ee05e93881305d7993a3e75).
 
 | Root | Certificate SHA256 |
 | --- | --- |
 | AAA Certificate Services | `d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4` |
 | emSign ECC Root CA - G3 | `86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b` |
+| emSign Root CA - C1 | `125609aa301da0a249b97a8239cb6a34216f44dcac9f3954b14292f2e8c8608f` |
+| emSign ECC Root CA - C3 | `bc4d809b15189d78db3e1d8cf4f9726a795da1643ca5f1358e1ddb0edc0d7eb3` |
 
-The other 148 certificates retain their DER, PEM bytes and ordering. No unrelated
-roots are added or removed. Legitimate endpoints relying exclusively on either
-removed root also lose trust. The data retains its upstream Mozilla/curl
+The remaining certificates retain their DER, PEM bytes and ordering. Endpoints
+relying exclusively on an excluded root lose trust after a firmware upgrade.
+The generated `public-roots.pem` has SHA-256
+`393c047b9875f07130e62485d5ea72808f58b0dc4d42fc31136f3b5bfb655242`.
+The data retains its upstream Mozilla/curl
 provenance; Mozilla's source root-store data is distributed under
 [MPL 2.0](https://www.mozilla.org/MPL/2.0/).
 

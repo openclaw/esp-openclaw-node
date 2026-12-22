@@ -49,9 +49,10 @@ git submodule update --init --recursive --checkout
 Registry packages and prebuilt firmware are separate delivery sources. Record
 the resolved package version and archive digest, or the firmware image digest
 and associated source commit, rather than assuming they match the checkout.
-The `v1.1.1` source release includes the session and surface APIs described here.
-The matching `espressif/esp-openclaw-node` registry version contains only the
-core component; use the source checkout for room examples and Talk. Verify the
+The `v1.4.0` source archive includes the examples but omits submodule contents.
+For room examples and Talk, check out the release tag in Git and initialize
+submodules as shown above. The matching `espressif/esp-openclaw-node` registry
+version contains only the core component. Verify the
 registry archive's version and embedded source identity with the
 [release checker](component-releases.md).
 The historical `1.0.0` registry archive predates these APIs. Use the documentation
@@ -131,6 +132,12 @@ openclaw> status
 ```
 
 Each example README calls out the console path for that board and the commands it exposes after pairing.
+Append `--help` to a command or subcommand, such as `wifi set --help` or
+`reboot --help`, to see usage without changing settings or operating the board.
+The USB console reserves the exact argument `--help` in every position,
+including where an SSID or password would go.
+Quote SSIDs containing spaces. The console rejects blank SSIDs and extra
+arguments to `wifi set`.
 
 - Use `wifi set <ssid>` for an open network, or `wifi set <ssid> <passphrase>` for a secured network.
 - `wifi scan` lists up to 16 visible networks supported by the board. To scan

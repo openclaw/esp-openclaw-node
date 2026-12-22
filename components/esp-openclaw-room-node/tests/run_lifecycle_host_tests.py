@@ -10,16 +10,19 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank, nonblank_path
+
 
 def main():
     tests = Path(__file__).resolve().parent
     repo = tests.parents[2]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--idf-path", type=Path, default=Path(os.environ.get("IDF_PATH", Path.home() / "esp-idf")))
-    parser.add_argument("--webrtc-dir", type=Path, default=repo / "third_party/esp-webrtc-solution")
-    parser.add_argument("--managed-components", type=Path, default=repo / "examples/m5stack-tab5-room-node/managed_components")
-    parser.add_argument("--cjson-dir", type=Path, help="Defaults to cJSON within --managed-components")
-    parser.add_argument("--case", action="append", help="Exact case name; repeat to select multiple (default: all)")
+    parser.add_argument("--idf-path", type=nonblank_path, default=os.environ.get("IDF_PATH", Path.home() / "esp-idf"))
+    parser.add_argument("--webrtc-dir", type=nonblank_path, default=repo / "third_party/esp-webrtc-solution")
+    parser.add_argument("--managed-components", type=nonblank_path, default=repo / "examples/m5stack-tab5-room-node/managed_components")
+    parser.add_argument("--cjson-dir", type=nonblank_path, help="Defaults to cJSON within --managed-components")
+    parser.add_argument("--case", type=nonblank, action="append", help="Exact case name; repeat to select multiple (default: all)")
     parser.add_argument("--log-mode", choices=("tagged", "no-tags", "static", "static-quiet"),
                         help="Select one SDK logging mode (default: all, policy cases for alternate modes)")
     parser.add_argument("--list", action="store_true")

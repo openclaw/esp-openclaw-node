@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "esp_console.h"
+#include "esp_openclaw_repl_args.h"
 #include "esp_openclaw_reader.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -25,6 +26,7 @@ static void erase_code(char *code, size_t length)
 
 static int reader_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "reader status | heap | setup-code")) return 0;
 #ifdef ESP_PLATFORM
     if (argc == 2 && strcmp(argv[1], "heap") == 0) {
         multi_heap_info_t info;

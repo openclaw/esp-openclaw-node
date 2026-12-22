@@ -201,8 +201,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, help="private deployment JSON file")
     args = parser.parse_args()
+    if not args.config.strip():
+        parser.error("--config requires a nonblank path")
+    try:
+        config = Config.load(args.config)
+    except OSError as error:
+        parser.error(f"cannot read --config: {error.strerror}")
+    except (TypeError, ValueError):
+        parser.error("invalid --config: check JSON fields and network settings")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
-    asyncio.run(Relay(Config.load(args.config)).run())
+    try:
+        asyncio.run(Relay(config).run())
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
 
 
 if __name__ == "__main__":

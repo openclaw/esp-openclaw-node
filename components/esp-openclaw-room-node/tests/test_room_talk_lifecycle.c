@@ -1181,6 +1181,17 @@ static void check_console_header(room_media_tone_state_t state, room_media_tone_
         "error name is queried only for the error tone state");
 }
 
+static void console_help(void)
+{
+    char *help[] = {"wake", "--help"};
+    char *blank[] = {"agents", "select", " \t"};
+    char *complete[] = {"voice-actions", "complete", "--help"};
+    CHECK(wake_console_command(2, help) == 0 && talk_call == NULL, "wake help keeps Talk idle");
+    CHECK(agents_console_command(3, blank) != 0, "blank agent is rejected");
+    CHECK(voice_actions_console_command(3, complete) == 0 && !voice_actions_pending,
+        "approval help submits no request");
+}
+
 static void console_diagnostics_bytes(void)
 {
     static const struct {
@@ -2866,6 +2877,7 @@ static const struct { const char *name; void (*run)(void); } cases[] = {
     {"voice-actions-provision", voice_actions_provision},
     {"voice-actions-stale", voice_actions_stale},
     {"console-diagnostics-bytes", console_diagnostics_bytes},
+    {"console-help", console_help},
     {"console-diagnostics-contention", console_diagnostics_contention},
     {"console-wifi-observations", console_wifi_observations},
     {"sdk-log-policy-info", sdk_log_policy_info},

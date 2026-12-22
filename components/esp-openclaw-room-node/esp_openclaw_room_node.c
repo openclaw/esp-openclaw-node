@@ -6,6 +6,7 @@
 
 #include "cJSON.h"
 #include "esp_console.h"
+#include "esp_openclaw_repl_args.h"
 #include "esp_event.h"
 #include "esp_check.h"
 #include "esp_attr.h"
@@ -1661,8 +1662,11 @@ static esp_err_t register_talk_node_commands(esp_openclaw_node_handle_t node)
 
 static int wake_console_command(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    if (esp_openclaw_repl_help(argc, argv, "wake")) return 0;
+    if (argc != 1) {
+        puts("usage: wake");
+        return 1;
+    }
     if (!media_ready) {
         printf("talk is unavailable: the microphone path failed at boot\n");
         return 1;
@@ -1747,8 +1751,9 @@ static void voice_actions_reply(
 
 static int voice_actions_console_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "voice-actions request | complete <requestId>")) return 0;
     bool complete = argc == 3 && strcmp(argv[1], "complete") == 0 &&
-        argv[2][0] != '\0' && strlen(argv[2]) <= 128;
+        !esp_openclaw_repl_blank(argv[2]) && strlen(argv[2]) <= 128;
     if (!complete && !(argc == 2 && strcmp(argv[1], "request") == 0)) {
         printf("usage: voice-actions request | voice-actions complete <requestId>\n");
         return 1;
@@ -1802,6 +1807,7 @@ static bool messaging_idle_locked(void)
 
 static int messaging_console_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "messaging [request]")) return 0;
     bool request = argc == 2 && strcmp(argv[1], "request") == 0;
     if (!request && argc != 1) {
         printf("usage: messaging [request]\n");
@@ -1909,6 +1915,7 @@ static int diagnostics_status_command(void)
 
 static int diagnostics_console_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "diagnostics open | close | tone | status")) return 0;
     if (argc == 2 && strcmp(argv[1], "open") == 0) {
         return diagnostics_display_command(true);
     }
@@ -1930,6 +1937,7 @@ static int diagnostics_console_command(int argc, char **argv)
 
 static int devices_console_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "devices [refresh|close]")) return 0;
     if (argc == 2 && strcmp(argv[1], "refresh") == 0)
         return esp_openclaw_devices_refresh() == ESP_OK ? 0 : 1;
     if (argc == 2 && strcmp(argv[1], "close") == 0) {
@@ -1969,6 +1977,7 @@ static int devices_console_command(int argc, char **argv)
 
 static int brightness_console_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "brightness <10..100>")) return 0;
     char *end = NULL;
     long percent = argc == 2 ? strtol(argv[1], &end, 10) : -1;
     if (argc != 2 || end == argv[1] || *end != '\0' || percent < 10 || percent > 100) {
@@ -1982,7 +1991,8 @@ static int brightness_console_command(int argc, char **argv)
 
 static int menu_console_command(int argc, char **argv)
 {
-    if (argc > 2) {
+    if (esp_openclaw_repl_help(argc, argv, "menu [menu|agents|conversations|preview|devices|device|settings|help|display|brightness|reading|density|messaging|connection|call|canvas|home]")) return 0;
+    if (argc > 2 || (argc == 2 && esp_openclaw_repl_blank(argv[1]))) {
         printf("usage: menu [menu|agents|conversations|preview|devices|device|settings|help|display|brightness|reading|density|messaging|connection|call|canvas|home]\n");
         return 1;
     }
@@ -2002,6 +2012,11 @@ static int menu_console_command(int argc, char **argv)
 
 static int agents_console_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "agents [refresh [offset] | close | select <id> | default | selection]")) return 0;
+    if (argc == 3 && esp_openclaw_repl_blank(argv[2])) {
+        puts("expected a nonblank agent ID or offset");
+        return 1;
+    }
     if (argc == 3 && strcmp(argv[1], "select") == 0) {
         room_agents_snapshot_t *snapshot = malloc(sizeof(*snapshot));
         if (snapshot == NULL) return 1;
@@ -2031,7 +2046,6 @@ static int agents_console_command(int argc, char **argv)
     if (argc >= 2 && strcmp(argv[1], "refresh") == 0 && argc <= 3) {
         size_t offset = 0;
         if (argc == 3) {
-            if (argv[2][0] == '\0') return 1;
             for (const char *p = argv[2]; *p != '\0'; ++p) {
                 if (*p < '0' || *p > '9' || offset > (SIZE_MAX - (size_t)(*p - '0')) / 10) return 1;
                 offset = offset * 10 + (size_t)(*p - '0');
@@ -2087,6 +2101,11 @@ static bool conversation_index(const char *text, size_t *value)
 
 static int conversations_console_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "conversations [open <agentId> | refresh <offset> | preview <index> | close]")) return 0;
+    if (argc == 3 && esp_openclaw_repl_blank(argv[2])) {
+        puts("expected a nonblank agent ID, offset or index");
+        return 1;
+    }
     esp_err_t err = ESP_OK;
     if (argc == 3 && strcmp(argv[1], "open") == 0) {
         room_agents_snapshot_t *agents = malloc(sizeof(*agents));

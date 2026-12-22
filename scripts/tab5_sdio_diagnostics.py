@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import subprocess
 
+from cli_args import nonblank_path
+
 
 COMPONENT = "espressif/esp_hosted"
 VERSION = "1.4.0"
@@ -151,9 +153,9 @@ def apply_component_patch(project, component, build, dependencies, psram_rx=Fals
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project-path", type=Path, required=True)
-    parser.add_argument("--component-path", type=Path, required=True)
-    parser.add_argument("--build-path", type=Path, required=True)
+    parser.add_argument("--project-path", type=nonblank_path, required=True)
+    parser.add_argument("--component-path", type=nonblank_path, required=True)
+    parser.add_argument("--build-path", type=nonblank_path, required=True)
     parser.add_argument("--verify-only", action="store_true")
     parser.add_argument("--psram-rx", action="store_true")
     args = parser.parse_args()

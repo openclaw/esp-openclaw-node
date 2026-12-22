@@ -7,12 +7,12 @@ Only Python's standard library is required; see the asset directory's NOTICE.
 
 import argparse
 import math
-from pathlib import Path
 import sys
 
 # Importing the shared rasterizer must not leave generated files in scripts/.
 sys.dont_write_bytecode = True
 import generate_watch_lobster as rasterizer
+from cli_args import nonblank_path
 
 
 SIZE = 64
@@ -108,7 +108,7 @@ def lobster():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=nonblank_path, required=True)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     output = args.output_dir / "agent_avatars.argb8888"

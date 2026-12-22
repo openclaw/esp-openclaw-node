@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise production connection admission, NVS races and lease lifecycle."""
 
+import argparse
 from pathlib import Path
 import subprocess
 import tempfile
@@ -11,6 +12,7 @@ def section(source, start, end):
 
 
 def main():
+    argparse.ArgumentParser(description=__doc__).parse_args()
     component = Path(__file__).resolve().parents[1]
     control = (component / "src/esp_openclaw_node.c").read_text()
     runtime = (component / "src/esp_openclaw_node_runtime.c").read_text()

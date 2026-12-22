@@ -16,6 +16,7 @@ import tempfile
 from urllib.parse import urlsplit
 
 from idf_tab5_compat import verify_sdk_patch
+from cli_args import nonblank
 from idf_srp_salt import verify_sdk as verify_security2_sdk
 from tab5_sdio_diagnostics import COMPONENT as SDIO_COMPONENT, verify_component_patch
 from tab5_camera_compat import (
@@ -392,13 +393,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True, choices=sorted({target for targets in EXAMPLES.values() for target in targets}))
     for name in ("repository", "event", "event-sha", "run-id", "run-attempt", "idf-image"):
-        parser.add_argument("--" + name, required=True)
-    parser.add_argument("--pr-head-sha", default="")
+        parser.add_argument("--" + name, type=nonblank, required=True)
+    parser.add_argument("--pr-head-sha", default="", help="PR head commit (empty for push builds)")
     parser.add_argument("--nvs-diagnostics", action="store_true")
     parser.add_argument("--sdio-diagnostics", action="store_true")
     parser.add_argument("--sdio-psram-rx", action="store_true")
     parser.add_argument("--camera-compat", action="store_true")
     args = parser.parse_args()
+    if args.event == "pull_request" and not args.pr_head_sha:
+        parser.error("--pr-head-sha is required for pull requests")
+    if args.pr_head_sha and not re.fullmatch(r"[0-9a-f]{40}", args.pr_head_sha):
+        parser.error("--pr-head-sha must be a full commit SHA")
     provenance = vars(args).copy()
     provenance.pop("target")
     provenance.pop("nvs_diagnostics")

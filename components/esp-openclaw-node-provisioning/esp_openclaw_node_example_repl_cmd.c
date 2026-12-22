@@ -5,6 +5,7 @@
  */
 
 #include "esp_openclaw_node_example_repl_cmd.h"
+#include "esp_openclaw_repl_args.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,7 +60,7 @@ static int request_gateway_connect(
 
 static int connect_setup_code_from_repl(const char *setup_code)
 {
-    if (setup_code == NULL || setup_code[0] == '\0') {
+    if (setup_code == NULL || esp_openclaw_repl_blank(setup_code)) {
         printf("setup-code must not be empty\n");
         return 1;
     }
@@ -126,8 +127,11 @@ static int disconnect_node_from_repl(void)
 
 static int handle_status_command(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    if (esp_openclaw_repl_help(argc, argv, "status")) return 0;
+    if (argc != 1) {
+        puts("usage: status");
+        return 1;
+    }
 
     if (s_node == NULL) {
         printf("node is not initialized\n");
@@ -192,10 +196,15 @@ static int scan_wifi_from_repl(void)
 
 static int handle_wifi_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "wifi scan | set <ssid> [passphrase] | clear | connect | disconnect")) return 0;
     if (argc == 2 && strcmp(argv[1], "scan") == 0) {
         return scan_wifi_from_repl();
     }
-    if (argc >= 3 && strcmp(argv[1], "set") == 0) {
+    if ((argc == 3 || argc == 4) && strcmp(argv[1], "set") == 0) {
+        if (esp_openclaw_repl_blank(argv[2])) {
+            puts("wifi set requires a nonblank SSID");
+            return 1;
+        }
         const char *passphrase = argc >= 4 ? argv[3] : "";
         esp_err_t err = esp_openclaw_node_wifi_set_credentials(argv[2], passphrase);
         if (err != ESP_OK) {
@@ -243,6 +252,11 @@ static int handle_wifi_command(int argc, char **argv)
 
 static int handle_gateway_command(int argc, char **argv)
 {
+    if (esp_openclaw_repl_help(argc, argv, "gateway setup-code <code> | token <uri> <token> | password <uri> <password> | no-auth <uri> | connect | disconnect")) return 0;
+    if (argc >= 3 && esp_openclaw_repl_blank(argv[2]) && strcmp(argv[1], "setup-code") != 0) {
+        puts("gateway requires a nonblank URI");
+        return 1;
+    }
     if (s_node == NULL) {
         printf("node is not initialized\n");
         return 1;
@@ -286,8 +300,11 @@ static int handle_gateway_command(int argc, char **argv)
 
 static int handle_reboot_command(int argc, char **argv)
 {
-    (void)argc;
-    (void)argv;
+    if (esp_openclaw_repl_help(argc, argv, "reboot")) return 0;
+    if (argc != 1) {
+        puts("usage: reboot");
+        return 1;
+    }
 
     printf("rebooting\n");
     fflush(stdout);

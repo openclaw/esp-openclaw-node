@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep USB command help from rebooting the board, starting Talk or saving Wi-Fi settings. Reject blank targets and extra Wi-Fi arguments.
+- Reject blank host tool paths and test filters before writing files or running unintended tests. Show help without starting builds or publishing.
+- Align example firmware with ESP-IDF 5.5.7 by removing the deprecated emSign C1 and C3 roots. Rebuild and flash to apply the change. Gateways relying solely on these roots will need a different chain.
 - Link the unsupported Waveshare 1.75C community port and document its Talk limitations. Thanks to @erazor83 for the hardware measurements (#92, #102).
 - Document how to move a paired node to private-CA WSS, rotate trust and recover manually after an interruption. Thanks to @DonnieFi (#236).
 

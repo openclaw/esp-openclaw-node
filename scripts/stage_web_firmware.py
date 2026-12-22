@@ -202,11 +202,13 @@ def stage(input_root, output, version, commit, run_id, run_attempt):
 
 
 def main():
+    from cli_args import nonblank, nonblank_path
+
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--input", type=nonblank_path, required=True)
+    parser.add_argument("--output", type=nonblank_path, required=True)
     for name in ("version", "commit", "run-id", "run-attempt"):
-        parser.add_argument("--" + name, required=True)
+        parser.add_argument("--" + name, type=nonblank, required=True)
     args = parser.parse_args()
     try:
         catalog = stage(args.input, args.output, args.version, args.commit, args.run_id, args.run_attempt)

@@ -7,11 +7,14 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank_path
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lvgl-dir", type=Path, required=True)
-    parser.add_argument("--snapshots", type=Path, help="Existing directory for two synthetic Watch PPMs")
+    parser.add_argument("--lvgl-dir", type=nonblank_path, required=True)
+    parser.add_argument("--snapshots", type=nonblank_path, help="Existing directory for two synthetic Watch PPMs")
     parser.add_argument("--without-qr", action="store_true", help="Exercise manual-only LVGL builds")
     args = parser.parse_args()
     tests = Path(__file__).resolve().parent

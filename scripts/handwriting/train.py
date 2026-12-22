@@ -12,17 +12,17 @@ import struct
 import sys
 import time
 
-import numpy as np
-import torch
-from torch import nn
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from cli_args import nonblank_path
 
 
 ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
 SEED = 20261102
-FOLD = np.array(list(range(36)) + [10, 11, 13, 14, 15, 16, 17, 23, 26, 27, 29])
 
 
 def images(directory, split, count, library):
+    import numpy as np
+
     data = gzip.decompress((directory / f"emnist-balanced-{split}-images-idx3-ubyte.gz").read_bytes())
     assert struct.unpack(">4I", data[:16]) == (2051, count, 28, 28)
     assert len(data) == 16 + count * 784
@@ -35,13 +35,19 @@ def images(directory, split, count, library):
 
 
 def labels(directory, split, count):
+    import numpy as np
+
+    fold = np.array(list(range(36)) + [10, 11, 13, 14, 15, 16, 17, 23, 26, 27, 29])
     data = gzip.decompress((directory / f"emnist-balanced-{split}-labels-idx1-ubyte.gz").read_bytes())
     assert struct.unpack(">2I", data[:8]) == (2049, count)
     assert len(data) == 8 + count
-    return FOLD[np.frombuffer(data, dtype=np.uint8, offset=8)]
+    return fold[np.frombuffer(data, dtype=np.uint8, offset=8)]
 
 
 def evaluate(model, pixels, labels):
+    import numpy as np
+    import torch
+
     model.eval()
     correct = np.zeros(36, dtype=np.int64)
     correct_three = np.zeros(36, dtype=np.int64)
@@ -66,10 +72,14 @@ def evaluate(model, pixels, labels):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dataset-dir", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--library", type=Path, required=True, help="Compiled production room_handwriting.c")
+    parser.add_argument("--dataset-dir", type=nonblank_path, required=True)
+    parser.add_argument("--output-dir", type=nonblank_path, required=True)
+    parser.add_argument("--library", type=nonblank_path, required=True, help="Compiled production room_handwriting.c")
     args = parser.parse_args()
+    import numpy as np
+    import torch
+    from torch import nn
+
     args.output_dir.mkdir(parents=True, exist_ok=True)
     source = Path(__file__).resolve().parents[2] / "components/esp-openclaw-room-node/assets/handwriting_english36/source.json"
     for member in json.loads(source.read_text())["members"]:

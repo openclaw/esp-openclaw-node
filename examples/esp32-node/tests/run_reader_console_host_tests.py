@@ -3,12 +3,16 @@
 import argparse
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank_path
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cjson-dir", required=True, type=Path)
+    parser.add_argument("--cjson-dir", required=True, type=nonblank_path)
     args = parser.parse_args()
     tests = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory(prefix="reader-console-") as directory:
@@ -33,6 +37,7 @@ void heap_caps_get_info(multi_heap_info_t *, unsigned);
                         "-Wno-deprecated-declarations",
                         "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                         "-I", str(work), "-I", str(args.cjson_dir),
+                        "-I", str(tests.parents[2] / "components/esp-openclaw-node-provisioning/include"),
                         str(tests / "test_reader_console.c"), str(args.cjson_dir / "cJSON.c"),
                         "-o", str(binary)], check=True)
         subprocess.run([str(binary)], check=True)

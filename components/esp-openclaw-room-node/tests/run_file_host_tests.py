@@ -5,16 +5,20 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+from cli_args import nonblank_path
 
 
 def main():
     tests = Path(__file__).resolve().parent
     repo = tests.parents[2]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--idf-path", type=Path, default=Path(os.environ.get("IDF_PATH", Path.home() / "esp-idf")))
-    parser.add_argument("--mbedtls-dir", type=Path)
-    parser.add_argument("--cjson-dir", type=Path, default=repo / "components/esp-openclaw-node/test_apps/esp_openclaw_node_unity_tests/managed_components/espressif__cjson/cJSON")
+    parser.add_argument("--idf-path", type=nonblank_path, default=os.environ.get("IDF_PATH", Path.home() / "esp-idf"))
+    parser.add_argument("--mbedtls-dir", type=nonblank_path)
+    parser.add_argument("--cjson-dir", type=nonblank_path, default=repo / "components/esp-openclaw-node/test_apps/esp_openclaw_node_unity_tests/managed_components/espressif__cjson/cJSON")
     scenarios = ["root-loss", "root-loss-nested", "preflight", "boundaries", "pagination"]
     parser.add_argument("--filter", choices=scenarios)
     args = parser.parse_args()

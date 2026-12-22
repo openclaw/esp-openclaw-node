@@ -14,6 +14,8 @@ static unsigned record_count, string_calls, erase_calls, commit_calls, close_cal
 static int open_error, version_error, size_error[2], value_error[2], clear_error;
 static uint8_t version;
 static const char *values[2];
+static bool fail_token_write;
+static char written_uri[128];
 static bool contention, emitter_entered;
 static pthread_mutex_t emitter_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t emitter_ready = PTHREAD_COND_INITIALIZER;
@@ -102,19 +104,53 @@ esp_err_t nvs_erase_key(nvs_handle_t h, const char *key)
 }
 esp_err_t nvs_commit(nvs_handle_t h) { (void)h; commit_calls++; return ESP_OK; }
 esp_err_t nvs_set_u8(nvs_handle_t h, const char *k, uint8_t v)
-{ (void)h; (void)k; (void)v; assert(0); return ESP_FAIL; }
+{
+    assert(fail_token_write && h == 1 && strcmp(k, "session_v") == 0);
+    version = v;
+    return ESP_OK;
+}
 esp_err_t nvs_set_str(nvs_handle_t h, const char *k, const char *v)
-{ (void)h; (void)k; (void)v; assert(0); return ESP_FAIL; }
+{
+    assert(fail_token_write && h == 1);
+    if (strcmp(k, "session_dev_tok") == 0) return ESP_FAIL;
+    assert(strcmp(k, "session_uri") == 0 && strlen(v) < sizeof(written_uri));
+    strcpy(written_uri, v);
+    values[0] = written_uri;
+    return ESP_OK;
+}
 
 static void reset(void)
 {
     record_count = string_calls = erase_calls = commit_calls = close_calls = 0;
     open_error = version_error = clear_error = 0;
+    fail_token_write = false;
     memset(size_error, 0, sizeof(size_error));
     memset(value_error, 0, sizeof(value_error));
     version = 1;
     values[0] = "wss://synthetic-url-canary.example/synthetic-id-canary";
     values[1] = "synthetic-token-canary";
+}
+
+static void test_interrupted_endpoint_update(void)
+{
+    /* Make the URI visible before the token write fails. */
+    reset();
+    values[0] = "ws://old.example";
+    esp_openclaw_node_persisted_session_t session;
+    assert(esp_openclaw_node_persisted_session_load("node", &session) == ESP_OK);
+    const esp_openclaw_node_persisted_session_t update = {
+        .gateway_uri = "wss://new.example", .device_token = "synthetic-replacement",
+    };
+    fail_token_write = true;
+    assert(esp_openclaw_node_persisted_session_store("node", &session, &update) == ESP_FAIL);
+    assert(strcmp(session.gateway_uri, "ws://old.example") == 0 && commit_calls == 0);
+    esp_openclaw_node_persisted_session_free(&session);
+
+    assert(esp_openclaw_node_persisted_session_load("node", &session) == ESP_OK);
+    assert(esp_openclaw_node_persisted_session_is_present(&session));
+    assert(strcmp(session.gateway_uri, update.gateway_uri) == 0);
+    assert(strcmp(session.device_token, "synthetic-token-canary") == 0);
+    esp_openclaw_node_persisted_session_free(&session);
 }
 
 static void expect(unsigned index, unsigned role, unsigned stage, int err, unsigned presence)
@@ -181,6 +217,7 @@ int main(int argc, char **argv)
         return 0;
     }
     assert(argc == 1);
+    test_interrupted_endpoint_update();
     const char *roles[] = {"node", "operator"};
     for (unsigned role = 1; role <= 2; role++) {
         esp_openclaw_node_persisted_session_t session;

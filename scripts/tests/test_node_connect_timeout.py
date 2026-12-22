@@ -30,6 +30,11 @@ class NodeConnectTimeoutTests(unittest.TestCase):
             (directory / f"production_{index}.inc").write_text(
                 source[source.index(start):source.index(end)]
             )
+        transport = (sources / "esp_openclaw_node_transport.c").read_text()
+        (directory / "tls_preflight.inc").write_text(
+            transport[transport.index("esp_err_t esp_openclaw_node_validate_tls_preflight("):
+                      transport.index("static void clear_active_transport_fields_locked(")]
+        )
         control = (sources / "esp_openclaw_node.c").read_text()
         start = control.index("bool esp_openclaw_node_connect_cancel_pending_locked(")
         end = control.index("esp_err_t esp_openclaw_node_connect_cancel(", start)
@@ -47,6 +52,9 @@ class NodeConnectTimeoutTests(unittest.TestCase):
             str(Path(__file__).parent / "fixtures/test_node_connect_timeout.c"),
             "-o", str(cls.binary),
         ], check=True, timeout=60)
+
+    def test_private_ca_transport_settings(self):
+        subprocess.run([str(self.binary), "private-ca"], check=True, timeout=10)
 
     def test_authority_revoked_during_transport_preparation(self):
         for scenario in ("revoked-during-init", "destroy-during-init"):

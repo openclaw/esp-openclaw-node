@@ -15,6 +15,7 @@ def main():
     control = (component / "src/esp_openclaw_node.c").read_text()
     runtime = (component / "src/esp_openclaw_node_runtime.c").read_text()
     source = (component / "src/esp_openclaw_node_connect_source.c").read_text()
+    internal = (component / "private_include/esp_openclaw_node_internal.h").read_text()
     protocol = (component / "src/esp_openclaw_node_protocol.c").read_text()
     provisioning = component.parent / "esp-openclaw-node-provisioning"
     with tempfile.TemporaryDirectory(prefix="connect-lease-test-") as directory:
@@ -29,6 +30,17 @@ def main():
             typedef struct { bool connected; } esp_openclaw_node_wifi_status_t;
             void esp_openclaw_node_wifi_get_status(esp_openclaw_node_wifi_status_t *status);
         """)
+        start = internal.index("esp_openclaw_node_pending_control_request_t;")
+        end = internal.index("esp_openclaw_node_connect_request_source_t;", start)
+        (work / "source_types.inc").write_text(
+            internal[internal.index("typedef enum", start):internal.index(";", end) + 1])
+        (work / "request.inc").write_text("\n".join([
+            section(control, "char *esp_openclaw_node_duplicate_string(", "void esp_openclaw_node_lock_state("),
+            section(source, "static bool connect_source_requires_secret(", "static void wipe_string("),
+            section(source, "static esp_err_t validate_connect_source(", "static esp_err_t decode_base64url_payload("),
+            section(source, "static esp_err_t duplicate_explicit_connect_source(",
+                    "const char *esp_openclaw_node_connect_source_kind_name("),
+        ]))
         (work / "control.inc").write_text(section(
             control, "bool esp_openclaw_node_connect_lease_matches_locked(",
             "static esp_err_t gateway_request("))

@@ -49,7 +49,7 @@ git submodule update --init --recursive --checkout
 Registry packages and prebuilt firmware are separate delivery sources. Record
 the resolved package version and archive digest, or the firmware image digest
 and associated source commit, rather than assuming they match the checkout.
-The `v1.4.0` source archive includes the examples but omits submodule contents.
+The `v1.4.1` source archive includes the examples but omits submodule contents.
 For room examples and Talk, check out the release tag in Git and initialize
 submodules as shown above. The matching `espressif/esp-openclaw-node` registry
 version contains only the core component. Verify the

@@ -11,23 +11,24 @@
 // Synthetic octets exercise all three RFC 1918 ranges. No socket is opened.
 #define IPV4(a, b, c, d) #a "." #b "." #c "." #d
 #define TEST_HOST IPV4(192, 168, 11, 9)
-#define TEST_WS "ws://" IPV4(10, 0, 0, 1)
+#define TEST_WS "wss://" IPV4(10, 0, 0, 1)
 
 static void endpoints(void)
 {
     oc_endpoint_t dst;
-    assert(oc_endpoint("ws://" TEST_HOST ":18789", &dst));
+    assert(oc_endpoint("wss://" TEST_HOST ":18789", &dst));
     assert(!strcmp(dst.host, TEST_HOST) && dst.port == 18789 && !strcmp(dst.path, "/"));
-    assert(oc_endpoint("ws://" IPV4(10, 2, 0, 1) "/api/ws", &dst) && dst.port == 80);
+    assert(oc_endpoint("wss://" IPV4(10, 2, 0, 1) "/api/ws", &dst) && dst.port == 443);
     assert(!strcmp(dst.path, "/api/ws"));
-    assert(oc_endpoint("ws://" IPV4(172, 16, 0, 5) ":65535/", &dst));
-    assert(oc_endpoint("ws://" IPV4(172, 31, 255, 255), &dst));
+    assert(oc_endpoint("wss://" IPV4(172, 16, 0, 5) ":65535/", &dst));
+    assert(oc_endpoint("wss://" IPV4(172, 31, 255, 255), &dst));
     const char *bad[] = {
-        "", "wss://" IPV4(192, 168, 1, 2), "ws://example.invalid", "ws://127.0.0.1",
-        "ws://" IPV4(172, 15, 255, 255), "ws://" IPV4(172, 32, 0, 1), "ws://1.2.3.4",
-        TEST_WS ":0", TEST_WS ":65536", "ws://10.00.0.1", "ws://10.1.256.2", "ws://10.0.0",
+        "", "ws://" IPV4(192, 168, 1, 2), "wss://example.invalid", "wss://127.0.0.1",
+        "wss://" IPV4(172, 15, 255, 255), "wss://" IPV4(172, 32, 0, 1), "wss://1.2.3.4",
+        "ws://" TEST_HOST ":18789", "ws://" IPV4(10, 2, 0, 1) "/api/ws",
+        TEST_WS ":0", TEST_WS ":65536", "wss://10.00.0.1", "wss://10.1.256.2", "wss://10.0.0",
         TEST_WS "/a\r\nHost: bad", TEST_WS "/?token=x", TEST_WS "@localhost",
-        TEST_WS ":8junk", TEST_WS ":/", "ws://" IPV4(192, 168, 1, 2) "/#bad",
+        TEST_WS ":8junk", TEST_WS ":/", "wss://" IPV4(192, 168, 1, 2) "/#bad",
     };
     for (size_t i = 0; i < sizeof bad / sizeof *bad; ++i) assert(!oc_endpoint(bad[i], &dst));
 #define OK_HDR "HTTP/1.1 101 Switching Protocols\r\nUPGRADE: websocket\r\n" \
@@ -53,6 +54,50 @@ static bool project(const char *s)
 #define TAIL "\"]},\"controlUiWidgetKinds\":[1],\"features\":{\"x\":true}," AUTH "}}"
 #define INTRO HELLO "\"snapshot\":{\"health\":[null,true,false,-10.23e-5,{\"u\":\"\\ud83d\\ude01\"},\""
 #define EVENT "{\"type\":\"event\",\"event\":\"node.invoke.request\",\"payload\":{\"paramsJSON\":\"{\\\"pin\\\":2}\"}}"
+
+static void health_tests(void)
+{
+    char message[OC_TEXT_LIMIT + 512];
+    // Cross the retained byte limit in the payload, in each trailing field,
+    // and at the final brace. Only a unique health envelope may be dropped.
+    for (unsigned n = 3960; n <= 4160; ++n) {
+        snprintf(message, sizeof(message),
+                 "{\"payload\":{\"key\":\"%0*u\"},\"event\":\"health\",\"type\":\"event\",\"seq\":1}",
+                 (int)n, 0u);
+        oc_project_t j;
+        oc_project_clear(&j);
+        for (const char *p = message; *p; ++p)
+            assert(oc_project_feed(&j, (const uint8_t *)p, 1));
+        assert(oc_project_finish(&j) && j.ignore);
+        assert(j.total == strlen(message) && j.length <= OC_TEXT_LIMIT);
+        assert(j.health_only == (j.total > OC_TEXT_LIMIT));
+    }
+
+    for (int n = 90; n <= 110; ++n) {
+        strcpy(message, "{\"payload\":{\"values\":[0");
+        for (int i = 1; i < n; ++i) strcat(message, ",1");
+        strcat(message, "]},\"type\":\"event\",\"event\":\"health\",\"seq\":3}");
+        assert(project(message));
+    }
+
+    const char *invalid[] = {
+        "\"},\"type\":\"event\",\"event\":\"node.invoke.request\"}",
+        "\"},\"type\":\"event\",\"event\":\"health\",\"event\":\"node.invoke.request\"}",
+        "\"},\"type\":\"event\",\"event\":\"health\",\"payload\":{}}",
+        "\"},\"type\":\"res\",\"event\":\"health\"}",
+        "\"},\"type\":\"event\",\"event\":\"health\"} extra",
+        "\",\"bad\":1.},\"type\":\"event\",\"event\":\"health\"}",
+        "\\ud800\"},\"type\":\"event\",\"event\":\"health\"}",
+        "\xc0\x80\"},\"type\":\"event\",\"event\":\"health\"}",
+    };
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(*invalid); ++i) {
+        snprintf(message, sizeof(message), "{\"payload\":{\"x\":\"%04110u%s", 1u, invalid[i]);
+        assert(!project(message));
+    }
+    assert(!project("{\"type\":\"event\",\"event\":\"health\",\"payload\":false}"));
+    assert(project("{\"type\":\"event\",\"event\":\"health\",\"payload\":{\"a\":[[[[[[[[[[1]]]]]]]]]]}}"));
+    assert(!project("{\"type\":\"event\",\"event\":\"node.invoke.request\",\"payload\":{\"a\":[[[[[[[[[[1]]]]]]]]]]}}"));
+}
 
 static void parser(void)
 {
@@ -92,6 +137,7 @@ typedef struct {
     size_t in, out, sent, chunk, reads;
     int events, controls;
     bool fail, short_write;
+    oc_link_t *link;
 } dummy_t;
 static dummy_t wire;
 
@@ -132,6 +178,10 @@ static bool message(void *ctx, const char *s, size_t n)
 static bool control(void *ctx, int opcode, const uint8_t *p, size_t n)
 {
     dummy_t *d = ctx;
+    if (opcode == 8) {
+        ++d->controls;
+        return oc_link_send(d->link, opcode, p, n);
+    }
     if (!d->controls) assert(opcode == 9 && n == 3 && !memcmp(p, "abc", n));
     else assert(opcode == 10 && !n);
     ++d->controls;
@@ -144,6 +194,7 @@ static oc_link_t *start(size_t chunk)
     oc_link_ops_t ops = { &wire, receive, send_all, fill, message, control };
     oc_link_t *link = oc_link_new(&ops);
     assert(link);
+    wire.link = link;
     return link;
 }
 static void frame(int header, const char *body, size_t n)
@@ -196,13 +247,48 @@ static void fragmented(size_t chunk)
     oc_link_free(link);
 }
 
+static void close_frame(const char *body, size_t n, bool valid)
+{
+    oc_link_t *link = start(1);
+    frame(0x88, body, n);
+    drain(link, false); // Close ends polling, with a reply only for a valid frame.
+    assert(wire.controls == (int)valid);
+    if (valid) {
+        assert(wire.sent == n + 6 && wire.tx[0] == 0x88 && wire.tx[1] == (0x80 | n));
+        for (size_t i = 0; i < n; ++i)
+            assert((wire.tx[6 + i] ^ wire.tx[2 + i % 4]) == (uint8_t)body[i]);
+    } else assert(wire.sent == 0);
+    oc_link_free(link);
+}
+
+static void close_tests(void)
+{
+    close_frame("", 0, true);
+    close_frame("\x03\xe8" "bye", 5, true);
+    close_frame("\x03\xe9" "\xc2\xa2", 4, true);
+    close_frame("\x0b\xb8", 2, true);
+    close_frame("\x03", 1, false);
+    close_frame("\x03\xed", 2, false); // reserved 1005
+    close_frame("\x03\xee", 2, false);
+    close_frame("\x03\xf7", 2, false);
+    close_frame("\x13\x88", 2, false);
+    close_frame("\x03\xe8\xc0\x80", 4, false);
+    close_frame("\x03\xe8\xed\xa0\x80", 5, false);
+    char max[126] = {3, (char)232};
+    memset(max + 2, 'a', sizeof(max) - 2);
+    close_frame(max, 125, true);
+    close_frame(max, 126, false);
+}
+
 int main(void)
 {
+    close_tests();
+    health_tests();
     endpoints();
     parser();
     const size_t chunks[] = {1, 2, 3, 7, 25, 127, 511, 512, 4096};
     for (size_t i = 0; i < sizeof chunks / sizeof *chunks; ++i) fragmented(chunks[i]);
-    const int bad[] = { 0x80, 0x82, 0x8f, 0x09, 0x88, 0xc1 };
+    const int bad[] = { 0x80, 0x82, 0x8f, 0x09, 0x08, 0x88, 0xc1 };
     for (size_t i = 0; i < sizeof bad / sizeof *bad; ++i) {
         oc_link_t *link = start(5);
         frame(bad[i], "{}", 2);
@@ -220,5 +306,5 @@ int main(void)
     wire.fail = true;
     assert(!oc_link_poll(link));
     oc_link_free(link);
-    puts("wire: endpoints, upgrade, JSON, node-only hello, 9 fragment sizes, 120 kB snapshot, ping/pong and masking passed");
+    puts("wire: pinned endpoint syntax, upgrade, JSON, node-only hello, 9 fragment sizes, 120 kB snapshot, health bounds, close, ping/pong and masking passed");
 }

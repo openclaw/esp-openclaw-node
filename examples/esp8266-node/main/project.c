@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Bounded streaming equivalent of the stock handshake parser's field selection.
-// Keep the actual JSON tokens the node consumes. Discarded handshake containers
+// Keep the actual JSON tokens the node consumes. Discarded containers
 // still pass through the byte, depth, grammar, escape and UTF-8 checks.
 #include <string.h>
 #include "cJSON.h"
@@ -16,8 +16,31 @@ void oc_project_clear(oc_project_t *j)
     memset(j, 0, sizeof(*j));
 }
 
+// Payload can come before the event name. On overflow retain the envelope,
+// continue validating the entire JSON grammar, and commit to accepting ONLY
+// a health event. This projection must never reach a command or login parser.
+static bool compact_health(oc_project_t *j)
+{
+    if (!j->payload_start || j->health_only) return false;
+    j->health_only = true;
+    j->tokens -= j->payload_tokens;
+    if (j->payload) {
+        j->length = j->payload_start;
+        j->skip = 2;
+    } else {
+        // Overflow while reading fields after the payload, e.g. seq.
+        size_t extra = j->payload_end - j->payload_start;
+        memmove(j->text + j->payload_start, j->text + j->payload_end,
+                j->length - j->payload_end);
+        j->length -= extra;
+        if (j->key_start >= j->payload_end) j->key_start -= extra;
+    }
+    return true;
+}
+
 static bool put(oc_project_t *j, unsigned char c)
 {
+    if (!j->skip && j->length >= OC_TEXT_LIMIT && !compact_health(j)) return false;
     if (j->skip) return true;
     if (j->length >= OC_TEXT_LIMIT) return false;
     j->text[j->length++] = (char)c;
@@ -143,7 +166,10 @@ static bool feed_byte(oc_project_t *j, uint8_t c)
                               : *phase == ARRAY_FIRST || *phase == ARRAY_END;
         if (!close) return false;
         if (j->depth == j->skip) j->skip = 0;
-        if (j->depth == 2) j->payload = false;
+        if (j->depth == 2 && j->payload) {
+            j->payload_end = j->length;
+            j->payload = false;
+        }
         if (!--j->depth) j->done = true;
         return put(j, c);
     }
@@ -163,17 +189,28 @@ static bool feed_byte(oc_project_t *j, uint8_t c)
     }
     // Bound cJSON allocations, not only input bytes. Empty-looking arrays of
     // thousands of scalars can cost more than all the free memory on an LX106.
-    if (!j->skip && ++j->tokens > 96) return false;
+    bool container = c == '{' || c == '[';
+    if (!j->skip && (j->tokens >= 96 || (container && j->depth >= 10))) {
+        if (!compact_health(j)) return false;
+    }
+    if (!j->skip) {
+        if (++j->tokens > 96) return false;
+        if (j->payload) ++j->payload_tokens;
+    }
     *phase = *phase == VALUE ? OBJECT_END : ARRAY_END;
     bool omit = j->discard_next;
     bool payload = j->payload_next;
     j->discard_next = j->payload_next = false;
     if (!put(j, c)) return false;
-    if (c == '{' || c == '[') {
+    if (container) {
         if (j->depth >= OC_DEPTH || (!j->skip && j->depth >= 10)) return false;
         j->stack[j->depth++] = c == '{' ? OBJECT_FIRST : ARRAY_FIRST;
-        if (payload && c == '{') j->payload = true;
-        if (omit) {
+        if (payload && c == '{') {
+            if (j->payload_start) return false;
+            j->payload_start = j->length;
+            j->payload = true;
+        }
+        if (omit && !j->skip) {
             j->skip = j->depth;
             j->reduced = true;
         }
@@ -222,15 +259,22 @@ bool oc_project_finish(oc_project_t *j)
     cJSON *root = cJSON_ParseWithLength(j->text, j->length);
     if (!root) return false;
     const cJSON *payload = field(root, "payload");
+    bool valid = unique(root);
+    if (j->health_only || equals(field(root, "event"), "health")) {
+        j->ignore = valid && equals(field(root, "type"), "event") &&
+                    equals(field(root, "event"), "health") && cJSON_IsObject(payload);
+        cJSON_Delete(root);
+        return j->ignore;
+    }
     const cJSON *auth = field(payload, "auth");
     const cJSON *scopes = field(auth, "scopes");
     const cJSON *extra = field(auth, "deviceTokens");
     bool hello = equals(field(payload, "type"), "hello-ok");
-    // Only hello can be projected; require an unambiguous node-only token
+    // Only a hello can be forwarded after projection. Require a node-only token
     // before the stock role-aware session store sees the response.
     // Check every hello. Only the stock worker knows whether the id matches
     // an outstanding request; an unrelated response cannot disable this check.
-    bool valid = unique(root) && (!j->reduced || hello);
+    valid = valid && (!j->reduced || hello);
     if (hello) {
         const cJSON *token = field(auth, "deviceToken");
         valid = valid && unique(payload) && unique(auth) &&

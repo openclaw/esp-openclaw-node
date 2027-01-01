@@ -9,6 +9,7 @@ import sys
 from hashlib import sha256
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from cli_args import nonblank_path
 
@@ -17,6 +18,10 @@ parser.add_argument("build", type=nonblank_path, help="Configured ESP8266 build 
 build = parser.parse_args().build.resolve()
 cfg = (build / "config/sdkconfig.h").read_text().splitlines()
 expected = {
+    "MBEDTLS_V3": 1,
+    "MBEDTLS_SSL_PROTO_TLS1_3": 1,
+    "MBEDTLS_SSL_IN_CONTENT_LEN": 16384,
+    "MBEDTLS_SSL_OUT_CONTENT_LEN": 1024,
     "IDF_TARGET": '"esp8266"',
     "ESP8266_XTAL_FREQ": 26,
     "ESPTOOLPY_FLASHSIZE": '"4MB"',
@@ -81,6 +86,11 @@ for symbol in (
     "esp_openclaw_node_persisted_session_store",
     "esp_openclaw_node_identity_sign_payload",
     "esp_openclaw_node_example_saved_session_reconnect_start",
+    "psa_crypto_init",
+    "mbedtls_ssl_handshake",
+    "mbedtls_ssl_get_verify_result",
+    "mbedtls_ssl_set_hostname",
+    "esp_openclaw_node_validate_bootstrap_code",
     "oc_link_poll",
     "handle_device_info",
     "handle_device_status",

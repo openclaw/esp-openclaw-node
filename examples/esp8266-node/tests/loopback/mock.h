@@ -105,18 +105,6 @@ typedef struct {
 } esp_app_desc_t;
 const esp_app_desc_t *esp_ota_get_app_description(void);
 #define esp_fill_random(p, n) assert(getrandom((p), (n), 0) == (ssize_t)(n))
-typedef struct {
-    uint8_t buf[128];
-    size_t n;
-} esp_sha1_t, esp_sha256_t;
-#define esp_sha1_init(c) ((c)->n = 0, 0)
-#define esp_sha256_init esp_sha1_init
-int esp_sha1_update(esp_sha1_t *, const void *, size_t);
-#define esp_sha256_update esp_sha1_update
-int esp_sha1_finish(esp_sha1_t *, uint8_t *);
-int esp_sha256_finish(esp_sha256_t *, uint8_t *);
-int mbedtls_base64_encode(unsigned char *, size_t, size_t *, const unsigned char *, size_t);
-int mbedtls_base64_decode(unsigned char *, size_t, size_t *, const unsigned char *, size_t);
 int sodium_init(void);
 void sodium_memzero(void *, size_t);
 int crypto_sign_seed_keypair(unsigned char *, unsigned char *, const unsigned char *);

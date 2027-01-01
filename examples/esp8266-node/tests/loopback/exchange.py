@@ -4,17 +4,29 @@
 
 import asyncio
 import base64
+import datetime
 import hashlib
+import ipaddress
 import json
 import os
 import pathlib
 import secrets
 import socket
+import ssl
 import tempfile
 import time
 
 import websockets
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.serialization import (
+    Encoding,
+    NoEncryption,
+    PrivateFormat,
+)
+from cryptography.x509.oid import NameOID
 
 
 def b64(value):
@@ -27,6 +39,31 @@ def raw(value):
 
 def encode(obj):
     return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+
+
+def certificate(root, name, ip):
+    key = ec.generate_private_key(ec.SECP256R1())
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "test.invalid")])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(minutes=5))
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .add_extension(
+            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(ip))]), False
+        )
+        .sign(key, hashes.SHA256())
+    )
+    path = root / name
+    path.write_bytes(
+        cert.public_bytes(Encoding.PEM)
+        + key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
+    )
+    return base64.b64encode(cert.public_bytes(Encoding.DER)).decode()
 
 
 class Bench:
@@ -75,6 +112,62 @@ class Bench:
         if self.process:
             assert self.process.returncode == 0
 
+    async def reject(self, line):
+        await self.command(line)
+        await self.wait("OC rejected")
+        assert self.pending.empty()
+
+    async def restart(self):
+        await self.command("reboot")
+        assert await asyncio.wait_for(self.process.wait(), 3) == 0
+        await self.start()
+
+    async def provision(self):
+        # A valid code cannot choose its own trust anchor.
+        first = {"url": self.url, "bootstrapToken": self.boot}
+        await self.reject("gateway setup-code " + b64(encode(first).encode()))
+        await self.reject("gateway trust " + self.url + " not-a-certificate")
+        await self.reject("gateway trust " + self.url.replace("wss:", "ws:") + " " + self.der)
+        await self.reject("gateway trust " + self.url + " " + self.other_ip)
+        await self.reject(f"gateway trust {self.url} {self.der} wrong.example")
+        await self.command("gateway trust " + self.url + " " + self.der)
+        await self.wait("OC trust stored")
+        await self.wait("OC ok")
+        await self.restart()
+
+        for method in ("token", "password"):
+            await self.reject(f"gateway {method} {self.url} {self.boot}")
+            for extra in ({}, {"bootstrapToken": self.boot}):
+                bundle = {"url": self.url, method: self.boot, **extra}
+                await self.reject("gateway setup-code " + b64(encode(bundle).encode()))
+        await self.reject("gateway no-auth " + self.url)
+        for uri in (self.url + "/other", self.url.replace("wss:", "ws:")):
+            bundle = {**first, "url": uri}
+            await self.reject("gateway setup-code " + b64(encode(bundle).encode()))
+        print(
+            "refused missing trust, bad cert/IP, plaintext, shared credentials and wrong endpoint"
+        )
+
+        # A correct leaf on an older protocol must not get an HTTP upgrade.
+        self.tls.minimum_version = self.tls.maximum_version = ssl.TLSVersion.TLSv1_2
+        await self.setup()
+        await self.wait("OC failed")
+        assert self.pending.empty()
+        self.tls.maximum_version = ssl.TLSVersion.MAXIMUM_SUPPORTED
+        self.tls.minimum_version = ssl.TLSVersion.TLSv1_3
+        print("pinned TLS 1.2 peer refused")
+
+    async def reject_impostor(self, saved):
+        self.tls.load_cert_chain(self.root / "other.pem")
+        if saved:
+            await self.restart()
+        else:
+            await self.setup()
+        await self.wait("OC failed")
+        assert self.pending.empty(), "WebSocket upgrade reached an untrusted peer"
+        self.tls.load_cert_chain(self.root / "server.pem")
+        print("impostor refused before HTTP:", "saved reconnect" if saved else "bootstrap")
+
     async def setup(self):
         code = b64(encode({"url": self.url, "bootstrapToken": self.boot}).encode())
         await self.command("gateway setup-code " + code)
@@ -85,6 +178,7 @@ class Bench:
 
     async def handshake(self, first, wrong=False):
         self.ws = await asyncio.wait_for(self.pending.get(), 5)
+        assert self.ws.transport.get_extra_info("ssl_object").version() == "TLSv1.3"
         nonce = secrets.token_hex(16)
         ts = int(time.time() * 1000)
         await self.ws.send(
@@ -175,6 +269,9 @@ class Bench:
         if wrong:
             await asyncio.wait_for(self.ws.wait_closed(), 4)
             return
+        await self.wait("OC TLS 1.3 verified")
+        line = await self.wait("OC hello wire=")
+        assert f"wire={len(hello)} " in line
         await self.wait("OC connected")
         await self.command("status")
         state = await self.wait("OC status id=")
@@ -220,8 +317,50 @@ class Bench:
             return json.loads(p["payloadJSON"])
         assert p["error"]["code"] and p["error"]["message"]
 
+    async def health(self):
+        original = self.ws
+        for extra, size in (
+            ({}, 101),
+            ({"channelOrder": [f"example-{i}" for i in range(100)]}, 1408),
+            ({"channelLabels": {"test": "x" * 5200}}, 5329),
+        ):
+            payload = {"ok": True, "ts": 100, "durationMs": 1, "channels": {}, **extra}
+            event = encode({"type": "event", "event": "health", "payload": payload, "seq": 7})
+            assert len(event) == size
+            await original.send([event[:50], event[50:]])
+            assert (await self.invoke("device.status"))["network"]["status"] == "satisfied"
+            assert not original.closed and original is self.ws and self.pending.empty()
+            print("health + status on same TLS session:", size, "bytes")
+
+        # The event discriminator need not precede the payload on the wire.
+        message = encode(
+            {"payload": {"items": ["x" * 1024] * 110}, "event": "health", "type": "event"}
+        )
+        await original.send([message[:1], message[1:70000], message[70000:]])
+        await self.invoke("device.info")
+        assert not original.closed and original is self.ws
+
+    async def oversized_invocation(self):
+        # Same shape as the health stressor except for the envelope. Never
+        # ignore a command or dispatch one with its arguments truncated.
+        await self.ws.send(
+            encode(
+                {
+                    "payload": {"command": "gpio.write", "paramsJSON": "x" * 5200},
+                    "event": "node.invoke.request",
+                    "type": "event",
+                }
+            )
+        )
+        await asyncio.wait_for(self.ws.wait_closed(), 3)
+        assert self.ws.close_code == 1006
+        await self.handshake(False)
+        assert (await self.invoke("gpio.read", {"pin": 2}))["level"] == 1
+
     async def run(self, *, reject_operator):
         await self.start()
+        await self.provision()
+        await self.reject_impostor(False)
         await self.setup()
         await self.handshake(True, wrong=reject_operator)
         if reject_operator:
@@ -296,12 +435,14 @@ class Bench:
             "all 7 RPCs; invalid pin, pull, level, duplicate key, ADC and unregistered command tests passed",
             flush=True,
         )
-        await self.ws.close()
+        await self.health()
+        await self.ws.close(code=1000, reason="complete")
+        assert self.ws.close_code == 1000 and self.ws.close_reason == "complete"
+        print("normal close acknowledged with matching code and reason")
         await self.handshake(False)
+        await self.oversized_invocation()
         await self.invoke("device.status")
-        await self.command("reboot")
-        assert await asyncio.wait_for(self.process.wait(), 3) == 0
-        await self.start()
+        await self.reject_impostor(True)
         await self.handshake(False)
         await self.invoke("device.info")
         await self.invoke("gpio.write", {"pin": 2, "level": 0}, False)
@@ -319,10 +460,22 @@ async def exercise(*, reject_operator):
     gateway = socket.inet_ntoa(bytes((10, 23, 0, 1)))
     with tempfile.TemporaryDirectory() as root:
         b = Bench(root)
+        b.der = certificate(b.root, "server.pem", gateway)
+        certificate(b.root, "other.pem", gateway)
+        b.other_ip = certificate(b.root, "other-ip.pem", "192.0.2.3")
+        b.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        b.tls.minimum_version = ssl.TLSVersion.TLSv1_3
+        b.tls.load_cert_chain(b.root / "server.pem")
         async with websockets.serve(
-            b.handle, "127.0.0.1", 0, compression=None, ping_interval=None, close_timeout=0.3
+            b.handle,
+            "127.0.0.1",
+            0,
+            ssl=b.tls,
+            compression=None,
+            ping_interval=None,
+            close_timeout=0.5,
         ) as server:
-            b.url = f"ws://{gateway}:{server.sockets[0].getsockname()[1]}"
+            b.url = f"wss://{gateway}:{server.sockets[0].getsockname()[1]}"
             try:
                 await b.run(reject_operator=reject_operator)
             finally:

@@ -19,19 +19,19 @@ static bool decimal(const char **p, unsigned max, unsigned *value)
 
 bool oc_endpoint(const char *uri, oc_endpoint_t *out)
 {
-    // Stock private-LAN ws:// profile. Do not silently downgrade a wss://
-    // setup code or forward a plaintext credential to a public address.
-    if (!uri || !out || strncmp(uri, "ws://", 5)) return false;
-    const char *p = uri + 5;
-    unsigned ip[4], port = 80;
+    // No plaintext fallback, including persisted sessions from older firmware.
+    if (!uri || !out || strncmp(uri, "wss://", 6)) return false;
+    const char *host = uri + 6;
+    const char *p = host;
+    unsigned ip[4], port = 443;
     for (unsigned i = 0; i < 4; ++i) {
         if (!decimal(&p, 255, &ip[i]) || (i < 3 && *p++ != '.')) return false;
     }
     if (!(ip[0] == 10 || (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) ||
           (ip[0] == 192 && ip[1] == 168))) return false;
-    size_t n = (size_t)(p - (uri + 5));
+    size_t n = (size_t)(p - host);
     if (n >= sizeof(out->host)) return false;
-    memcpy(out->host, uri + 5, n);
+    memcpy(out->host, host, n);
     out->host[n] = 0;
     if (*p == ':') {
         ++p;

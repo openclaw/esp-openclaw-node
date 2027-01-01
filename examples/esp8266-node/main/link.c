@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wslay/wslay.h>
 #include "link.h"
+#include "internal/esp_openclaw_utf8.h"
 #include "project.h"
 
 struct oc_link {
@@ -62,10 +64,29 @@ void oc_link_free(oc_link_t *link)
     free(link);
 }
 
+// RFC 6455: empty is valid; otherwise a status code and a UTF-8 reason.
+static bool valid_close(const uint8_t *p, size_t n)
+{
+    if (!n) return true;
+    if (n < 2 || n > 125) return false;
+    unsigned code = ((unsigned)p[0] << 8) | p[1];
+    if (!((code >= 1000 && code <= 1003) || (code >= 1007 && code <= 1009) ||
+          (code >= 1011 && code <= 1014) || (code >= 3000 && code <= 4999))) return false;
+    // Unlike a JSON string, U+0000 is legal here. Check each span by length.
+    for (size_t i = 2, start = 2; i <= n; ++i) {
+        if (i == n || !p[i]) {
+            if (!esp_openclaw_utf8_valid((const char *)p + start, i - start)) return false;
+            start = i + 1;
+        }
+    }
+    return true;
+}
+
 bool oc_link_send(oc_link_t *link, int opcode, const uint8_t *data, size_t n)
 {
     if (n > OC_TEXT_LIMIT || (!data && n) ||
-        (opcode != WSLAY_TEXT_FRAME && opcode != WSLAY_PING && opcode != WSLAY_PONG))
+        (opcode == WSLAY_CONNECTION_CLOSE ? !valid_close(data, n) :
+         opcode != WSLAY_TEXT_FRAME && opcode != WSLAY_PING && opcode != WSLAY_PONG))
         return false;
     struct wslay_frame_iocb frame = {
         .fin = 1, .opcode = opcode, .mask = 1, .payload_length = n,
@@ -93,11 +114,16 @@ bool oc_link_poll(oc_link_t *link)
     size_t offset = link->frame_bytes;
     link->frame_bytes = last ? 0 : offset + (size_t)n;
     if (wslay_is_ctrl_frame(frame.opcode)) {
-        if ((frame.opcode != WSLAY_PING && frame.opcode != WSLAY_PONG) ||
+        if ((frame.opcode != WSLAY_PING && frame.opcode != WSLAY_PONG &&
+             frame.opcode != WSLAY_CONNECTION_CLOSE) ||
             frame.payload_length > sizeof(link->ctrl) || !frame.fin) return false;
         if (n) memcpy(link->ctrl + offset, frame.data, (size_t)n);
-        return !last || link->io.control(link->io.user, frame.opcode,
-                                         link->ctrl, (size_t)frame.payload_length);
+        if (!last) return true;
+        size_t length = (size_t)frame.payload_length;
+        if (frame.opcode == WSLAY_CONNECTION_CLOSE && !valid_close(link->ctrl, length))
+            return false;
+        return link->io.control(link->io.user, frame.opcode, link->ctrl, length) &&
+               frame.opcode != WSLAY_CONNECTION_CLOSE;
     }
     if (first) {
         if (link->text_open ? frame.opcode != WSLAY_CONTINUATION_FRAME
@@ -109,7 +135,14 @@ bool oc_link_poll(oc_link_t *link)
     if (!last || !frame.fin) return true;
 
     if (!oc_project_finish(&link->json)) return false;
-    bool ok = link->io.message(link->io.user, link->json.text, link->json.length);
+    // Record sizes, never credentials, network addresses or message content.
+    if (link->json.ignore && link->json.health_only)
+        printf("OC health ignored wire=%u\n", (unsigned)link->json.total);
+    else if (!link->json.ignore && link->json.reduced)
+        printf("OC hello wire=%u retained=%u\n", (unsigned)link->json.total,
+               (unsigned)link->json.length);
+    bool ok = link->json.ignore ||
+              link->io.message(link->io.user, link->json.text, link->json.length);
     link->text_open = false;
     oc_project_clear(&link->json);
     return ok;

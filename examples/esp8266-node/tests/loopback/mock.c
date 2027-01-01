@@ -169,20 +169,9 @@ int64_t esp_timer_get_time(void)
 const char *esp_err_to_name(int err) { return err ? "ERROR" : "OK"; }
 const esp_app_desc_t *esp_ota_get_app_description(void)
 {
-    static const esp_app_desc_t app = {"1.4.1-lx106.1", "esp8266-node", "Dec 31 2026", "12:00:00"};
+    static const esp_app_desc_t app = {"1.4.1-lx106.2", "esp8266-node", "Dec 31 2026", "12:00:00"};
     return &app;
 }
-unsigned char *SHA1(const unsigned char *, size_t, unsigned char *);
-unsigned char *SHA256(const unsigned char *, size_t, unsigned char *);
-int esp_sha1_update(esp_sha1_t *p, const void *buf, size_t n)
-{
-    assert(n <= sizeof(p->buf) - p->n);
-    memcpy(p->buf + p->n, buf, n);
-    p->n += n;
-    return 0;
-}
-int esp_sha1_finish(esp_sha1_t *p, uint8_t *out) { return SHA1(p->buf, p->n, out) == NULL; }
-int esp_sha256_finish(esp_sha256_t *p, uint8_t *out) { return SHA256(p->buf, p->n, out) == NULL; }
 struct record {
     char key[20];
     unsigned char data[2048];

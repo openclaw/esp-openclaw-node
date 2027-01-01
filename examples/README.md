@@ -18,9 +18,10 @@ changing defaults alone does not update configured builds or installed devices.
 ## Experimental ESP8266 node
 
 The [ESP8266EX Wi-Fi node](./esp8266-node/README.md) runs the seven generic
-node commands on a 4 MiB board. It uses the separate ESP8266 RTOS SDK and
-supports plaintext `ws://` on an isolated, trusted LAN only. Build it locally;
-the ESP32 CI matrix and browser installer do not include this target.
+node commands on a 4 MiB board. It requires a private IPv4 endpoint, TLS 1.3,
+a Gateway certificate pinned over USB and node-only setup. Build it locally
+with the separate ESP8266 RTOS SDK; ESP32 CI and the browser installer do
+not include this target.
 
 ## Unsupported community port
 

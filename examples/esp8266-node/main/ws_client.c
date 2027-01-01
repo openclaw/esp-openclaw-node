@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// LAN-only esp_websocket_client port for the ESP8266 RTOS SDK. The upstream
-// node owns all authentication, RPCs, connection epochs and retry policy.
+// Pinned WSS for the ESP8266 RTOS SDK. The shared node owns the signed
+// protocol, RPCs, connection epochs and retry policy.
 #include "esp_websocket_client.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "esp_sha.h"
+#include "mbedtls/sha1.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/event_groups.h"
@@ -15,7 +15,9 @@
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
 #include "mbedtls/base64.h"
+#include "mbedtls/ssl.h"
 #include "link.h"
+#include "trust.h"
 
 #define STOP BIT0
 #define READY BIT1
@@ -31,7 +33,11 @@ struct oc_ws {
     oc_link_t *link;
     int fd;
     int stack, priority, ping_s, pong_s;
-    bool started;
+    mbedtls_ssl_context tls;
+    mbedtls_ssl_config conf;
+    mbedtls_x509_crt pin;
+    const char *expected_name;
+    bool started, matched;
     int64_t last_pong;
 };
 
@@ -72,15 +78,94 @@ static bool dial(struct oc_ws *c)
     return false;
 }
 
+// mbed TLS uses nonblocking BIOs. Calls on a live TLS context are serialized
+// by tx, including reads. Never hold that lock waiting for input.
+static int send_tls(void *user, const unsigned char *data, size_t size)
+{
+    struct oc_ws *c = user;
+    int n = send(c->fd, data, size, 0);
+    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+        return MBEDTLS_ERR_SSL_WANT_WRITE;
+    return n > 0 ? n : MBEDTLS_ERR_SSL_INTERNAL_ERROR;
+}
+
+static int recv_tls(void *user, unsigned char *data, size_t size)
+{
+    struct oc_ws *c = user;
+    int n = recv(c->fd, data, size, 0);
+    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+        return MBEDTLS_ERR_SSL_WANT_READ;
+    return n >= 0 ? n : MBEDTLS_ERR_SSL_INTERNAL_ERROR;
+}
+
+static int tls_random(void *unused, unsigned char *data, size_t size)
+{
+    (void)unused;
+    esp_fill_random(data, size);
+    return 0;
+}
+
+static int verify_leaf(void *user, mbedtls_x509_crt *crt, int depth, uint32_t *flags)
+{
+    struct oc_ws *c = user;
+    // Verify the exact leaf in addition to normal required X.509 checks.
+    // Never clear a library error, even if the USB pin matches.
+    if (depth != 0 || crt->raw.len != c->pin.raw.len ||
+        memcmp(crt->raw.p, c->pin.raw.p, crt->raw.len))
+        *flags |= MBEDTLS_X509_BADCERT_NOT_TRUSTED;
+    else
+        c->matched = true;
+    return 0;
+}
+
+static int wait_tls(struct oc_ws *c, int result)
+{
+    if (result != MBEDTLS_ERR_SSL_WANT_READ && result != MBEDTLS_ERR_SSL_WANT_WRITE)
+        return -1;
+    return wait_socket(c, result == MBEDTLS_ERR_SSL_WANT_WRITE, POLL_MS);
+}
+
+static bool authenticate(struct oc_ws *c)
+{
+    static const int suites[] = { MBEDTLS_TLS1_3_AES_128_GCM_SHA256, 0 };
+    static const uint16_t groups[] = { MBEDTLS_SSL_IANA_TLS_GROUP_SECP256R1, 0 };
+    if (mbedtls_ssl_config_defaults(&c->conf, MBEDTLS_SSL_IS_CLIENT,
+                                    MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT))
+        return false;
+    mbedtls_ssl_conf_min_tls_version(&c->conf, MBEDTLS_SSL_VERSION_TLS1_3);
+    mbedtls_ssl_conf_max_tls_version(&c->conf, MBEDTLS_SSL_VERSION_TLS1_3);
+    mbedtls_ssl_conf_ciphersuites(&c->conf, suites);
+    mbedtls_ssl_conf_groups(&c->conf, groups);
+    mbedtls_ssl_conf_tls13_key_exchange_modes(&c->conf,
+        MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_EPHEMERAL);
+    mbedtls_ssl_conf_rng(&c->conf, tls_random, NULL);
+    mbedtls_ssl_conf_ca_chain(&c->conf, &c->pin, NULL);
+    mbedtls_ssl_conf_authmode(&c->conf, MBEDTLS_SSL_VERIFY_REQUIRED);
+    mbedtls_ssl_conf_verify(&c->conf, verify_leaf, c);
+    if (mbedtls_ssl_setup(&c->tls, &c->conf) ||
+        mbedtls_ssl_set_hostname(&c->tls, c->expected_name)) return false;
+    mbedtls_ssl_set_bio(&c->tls, c, send_tls, recv_tls, NULL);
+    int64_t end = esp_timer_get_time() + 8000000;
+    while (!stopped(c) && esp_timer_get_time() < end) {
+        int rc = mbedtls_ssl_handshake(&c->tls);
+        if (!rc) {
+            if (!c->matched || mbedtls_ssl_get_verify_result(&c->tls)) return false;
+            puts("OC TLS 1.3 verified");
+            return true;
+        }
+        if (wait_tls(c, rc) < 0) break;
+    }
+    return false;
+}
+
 static int net_read(void *user, uint8_t *dst, size_t size)
 {
     struct oc_ws *c = user;
-    if (stopped(c)) return -1;
-    int rc = wait_socket(c, false, POLL_MS);
-    if (rc <= 0) return rc;
-    rc = recv(c->fd, dst, size, 0);
-    if (rc < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
-    return rc > 0 ? rc : -1;
+    if (stopped(c) || xSemaphoreTake(c->tx, portMAX_DELAY) != pdTRUE) return -1;
+    int rc = mbedtls_ssl_read(&c->tls, dst, size);
+    xSemaphoreGive(c->tx);
+    if (rc > 0) return rc;
+    return wait_tls(c, rc) < 0 ? -1 : 0;
 }
 
 static int net_write(void *user, const uint8_t *data, size_t size)
@@ -89,13 +174,9 @@ static int net_write(void *user, const uint8_t *data, size_t size)
     size_t offset = 0;
     int64_t end = esp_timer_get_time() + 2500000;
     while (offset < size && !stopped(c) && esp_timer_get_time() < end) {
-        int ready = wait_socket(c, true, POLL_MS);
-        if (ready < 0) break;
-        if (!ready) continue;
-        int rc = send(c->fd, data + offset, size - offset, 0);
-        if (rc < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) continue;
-        if (rc <= 0) break;
-        offset += (size_t)rc;
+        int rc = mbedtls_ssl_write(&c->tls, data + offset, size - offset);
+        if (rc > 0) offset += (size_t)rc;
+        else if (wait_tls(c, rc) < 0) break;
     }
     return offset == size ? (int)offset : -1;
 }
@@ -109,12 +190,14 @@ static bool upgrade(struct oc_ws *c)
 {
     static const char guid[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     uint8_t nonce[16], key[25], digest[20], accept[29];
-    esp_sha1_t sha;
+    uint8_t challenge[24 + sizeof(guid) - 1];
     size_t count;
     random_bytes(nonce, sizeof(nonce));
-    if (mbedtls_base64_encode(key, sizeof(key), &count, nonce, sizeof(nonce)) || count != 24 ||
-        esp_sha1_init(&sha) || esp_sha1_update(&sha, key, count) ||
-        esp_sha1_update(&sha, guid, sizeof(guid) - 1) || esp_sha1_finish(&sha, digest) ||
+    if (mbedtls_base64_encode(key, sizeof(key), &count, nonce, sizeof(nonce)) || count != 24)
+        return false;
+    memcpy(challenge, key, count);
+    memcpy(challenge + count, guid, sizeof(guid) - 1);
+    if (mbedtls_sha1(challenge, sizeof(challenge), digest) ||
         mbedtls_base64_encode(accept, sizeof(accept), &count, digest, sizeof(digest)) || count != 28)
         return false;
     key[24] = accept[28] = 0;
@@ -153,6 +236,7 @@ int esp_websocket_client_send_with_opcode(struct oc_ws *c, ws_transport_opcodes_
     if (!c || len < 0 || (!data && len) || xSemaphoreTake(c->tx, timeout) != pdTRUE) return -1;
     bool ok = (xEventGroupGetBits(c->flags) & (STOP | READY)) == READY &&
               oc_link_send(c->link, opcode, data, (size_t)len);
+    if (opcode == WS_TRANSPORT_OPCODES_CLOSE) xEventGroupClearBits(c->flags, READY);
     if (!ok) xEventGroupSetBits(c->flags, STOP);
     xSemaphoreGive(c->tx);
     return ok ? len : -1;
@@ -171,6 +255,9 @@ static bool on_control(void *user, int opcode, const uint8_t *data, size_t len)
         c->last_pong = esp_timer_get_time();
         return true;
     }
+    if (opcode == WS_TRANSPORT_OPCODES_CLOSE)
+        return esp_websocket_client_send_with_opcode(c, WS_TRANSPORT_OPCODES_CLOSE,
+            data, (int)len, pdMS_TO_TICKS(1000)) >= 0;
     if (opcode == WS_TRANSPORT_OPCODES_PING)
         return esp_websocket_client_send_with_opcode(c, WS_TRANSPORT_OPCODES_PONG,
             data, (int)len, pdMS_TO_TICKS(1000)) >= 0;
@@ -191,7 +278,14 @@ static bool on_message(void *user, const char *data, size_t len)
 static void run_client(void *arg)
 {
     struct oc_ws *c = arg;
-    bool connected = dial(c) && upgrade(c) && !stopped(c);
+    oc_link_ops_t ops = {
+        .user = c, .read = net_read, .write = net_write, .random = random_bytes,
+        .control = on_control, .message = on_message,
+    };
+    // Reserve the JSON/frame workspace only after peak TLS handshake use.
+    if (dial(c) && authenticate(c) && upgrade(c) && !stopped(c))
+        c->link = oc_link_new(&ops);
+    bool connected = c->link != NULL && !stopped(c);
     if (connected) {
         xEventGroupSetBits(c->flags, READY);
         c->event(c->user, NULL, WEBSOCKET_EVENT_CONNECTED, NULL);
@@ -215,11 +309,16 @@ static void run_client(void *arg)
     xSemaphoreTake(c->tx, portMAX_DELAY);
     xEventGroupClearBits(c->flags, READY);
     if (c->fd >= 0) {
+        if (connected && !stopped(c)) (void)mbedtls_ssl_close_notify(&c->tls);
         close(c->fd);
         c->fd = -1;
     }
     xSemaphoreGive(c->tx);
-    c->event(c->user, NULL, connected ? WEBSOCKET_EVENT_DISCONNECTED : WEBSOCKET_EVENT_ERROR, NULL);
+    // ERROR alone is diagnostic for the stock worker. A failed TLS handshake
+    // is terminal too; don't leave setup waiting for its 12-second timeout.
+    esp_websocket_event_data_t event = {0};
+    if (!connected) event.error_handle.esp_tls_last_esp_err = ESP_FAIL;
+    c->event(c->user, NULL, WEBSOCKET_EVENT_DISCONNECTED, &event);
     xEventGroupSetBits(c->flags, DONE);
     vTaskDelete(NULL);
 }
@@ -227,7 +326,9 @@ static void run_client(void *arg)
 struct oc_ws *esp_websocket_client_init(const esp_websocket_client_config_t *cfg)
 {
     if (!cfg || !cfg->uri || !cfg->disable_auto_reconnect ||
-        cfg->skip_cert_common_name_check || cfg->cert_pem) return NULL;
+        cfg->skip_cert_common_name_check ||
+        !cfg->cert_pem || !cfg->cert_len || !oc_trusted_uri() ||
+        strcmp(cfg->uri, oc_trusted_uri())) return NULL;
     struct oc_ws *c = calloc(1, sizeof(*c));
     if (!c) return NULL;
     c->fd = -1;
@@ -235,18 +336,19 @@ struct oc_ws *esp_websocket_client_init(const esp_websocket_client_config_t *cfg
     c->priority = cfg->task_prio;
     c->ping_s = cfg->ping_interval_sec;
     c->pong_s = cfg->pingpong_timeout_sec;
-    if (!oc_endpoint(cfg->uri, &c->endpoint)) {
-        free(c);
+    mbedtls_ssl_init(&c->tls);
+    mbedtls_ssl_config_init(&c->conf);
+    mbedtls_x509_crt_init(&c->pin);
+    if (!oc_endpoint(cfg->uri, &c->endpoint) ||
+        mbedtls_x509_crt_parse_der_nocopy(&c->pin, (const uint8_t *)cfg->cert_pem, cfg->cert_len) ||
+        c->pin.raw.len != cfg->cert_len) {
+        esp_websocket_client_destroy(c);
         return NULL;
     }
-    oc_link_ops_t ops = {
-        .user = c, .read = net_read, .write = net_write, .random = random_bytes,
-        .control = on_control, .message = on_message,
-    };
+    c->expected_name = cfg->cert_common_name ? cfg->cert_common_name : c->endpoint.host;
     c->flags = xEventGroupCreate();
     c->tx = xSemaphoreCreateMutex();
-    c->link = oc_link_new(&ops);
-    if (!c->flags || !c->tx || !c->link) {
+    if (!c->flags || !c->tx) {
         esp_websocket_client_destroy(c);
         return NULL;
     }
@@ -287,6 +389,9 @@ esp_err_t esp_websocket_client_destroy(struct oc_ws *c)
     if (!c) return ESP_ERR_INVALID_ARG;
     esp_websocket_client_stop(c);
     oc_link_free(c->link);
+    mbedtls_ssl_free(&c->tls);
+    mbedtls_ssl_config_free(&c->conf);
+    mbedtls_x509_crt_free(&c->pin);
     if (c->tx) vSemaphoreDelete(c->tx);
     if (c->flags) vEventGroupDelete(c->flags);
     free(c);

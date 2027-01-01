@@ -13,12 +13,13 @@ import tempfile
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(SOURCE.parents[1] / "scripts"))
 from cli_args import nonblank_path
 
 SDK = "57350732cb9f4db41d29352a614c21d58e357f3d"
 LWIP = "4fd84abace0cd8a5a709c194fa54afb3cd39b3f7"
-MBED = "9ef92c551eb8d92677034c3ec8078a8076febf41"
+MBED = "63df813d34273dbc53d61fd13d47d1c97efdfc6f"
 GH = "https://codeload.github.com/"
 # Only the SDK submodules used by this target. No ESP32 project or SDK changes.
 ARCHIVES = (
@@ -36,9 +37,9 @@ ARCHIVES = (
     ),
     (
         f"mbedtls-{MBED}.tar.gz",
-        "sdk/components/mbedtls/mbedtls_v2/mbedtls",
+        "sdk/components/mbedtls/mbedtls_v3/mbedtls",
         GH + f"espressif/mbedtls/tar.gz/{MBED}",
-        "23f3ac860e22bd8a30fba34b6505aa0dffef965684d61d1ea54cecdf8f8719f2",
+        "5eb02e28f5fdc0d2a310fc6308f3100fb447549d40bd9ec5ea6f70b668958d48",
     ),
     (
         "cJSON-1.7.19.tar.gz",

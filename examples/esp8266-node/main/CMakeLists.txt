@@ -20,7 +20,7 @@ idf_component_register(
         "${prov}/esp_openclaw_node_example_saved_session_reconnect.c"
         "${stock}/esp_openclaw_node_example_gpio_node_cmd.c"
         "${stock}/esp_openclaw_node_example_cmd.c"
-        app_main.c wifi.c adc.c ws_client.c link.c endpoint.c project.c params.c
+        app_main.c wifi.c adc.c trust.c ws_client.c link.c endpoint.c project.c params.c
     INCLUDE_DIRS "compat" "." "${node}/include" "${node}/private_include" "${prov}/include" "${stock}"
     REQUIRES pthread wslay tcp_transport esp8266 esp_event esp_common esp_ringbuf freertos heap json libsodium
              mbedtls nvs_flash app_update log lwip tcpip_adapter console)

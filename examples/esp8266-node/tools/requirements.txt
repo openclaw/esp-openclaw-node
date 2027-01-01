@@ -1,0 +1,14 @@
+# ESP8266_RTOS_SDK v3.4 host build tools only. Keep out of system Python.
+setuptools==80.10.2
+click==8.1.8
+pyserial==3.5
+future==1.0.0
+cryptography==3.4.8
+pyparsing==2.3.1
+pyelftools==0.29
+kconfiglib==14.1.0
+packaging==24.2
+six==1.17.0
+cffi==2.1.1
+pycparser==3.12
+ninja==1.11.1.1

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The only network endpoint is a synthetic fixture on loopback.
 #include "mock.h"
-#include "esp_openclaw_node_wifi.h"
 #include "pins.h"
 #undef inet_pton
 #define SIMULATED_SUBNET "10.23.0."
@@ -265,31 +264,20 @@ int gpio_config(const gpio_config_t *cfg)
     assert(oc_gpio_allowed(__builtin_ctz(cfg->pin_bit_mask)));
     return ESP_OK;
 }
-void esp_openclaw_node_wifi_get_status(esp_openclaw_node_wifi_status_t *status)
+int adc_read(uint16_t *raw)
 {
-    *status = (esp_openclaw_node_wifi_status_t){.connected = true,
-                                                .ap_info_valid = true,
-                                                .has_saved_network = true,
-                                                .ssid = "simulated",
-                                                .ip = SIMULATED_SUBNET "2",
-                                                .rssi = -55,
-                                                .channel = 1,
-                                                .authmode = WIFI_AUTH_WPA2_PSK};
+    FILE *sample = fopen("fixture-adc", "r");
+    if (!sample) {
+        *raw = 518;
+        return ESP_OK;
+    }
+    int value;
+    assert(fscanf(sample, "%d", &value) == 1);
+    fclose(sample);
+    if (value < 0) return ESP_FAIL;
+    *raw = (uint16_t)value;
+    return ESP_OK;
 }
-bool esp_openclaw_node_wifi_is_connected(void) { return true; }
-bool esp_openclaw_node_wifi_wait_for_connection(TickType_t t) { return true; }
-int esp_openclaw_node_wifi_start(void) { return ESP_OK; }
-int esp_openclaw_node_wifi_set_credentials(const char *a, const char *b)
-{
-    return ESP_ERR_NOT_SUPPORTED;
-}
-int esp_openclaw_node_wifi_scan(wifi_ap_record_t *a, uint16_t *b, uint16_t *c)
-{
-    return ESP_ERR_NOT_SUPPORTED;
-}
-int esp_openclaw_node_wifi_connect(void) { return ESP_OK; }
-int esp_openclaw_node_wifi_disconnect(void) { return ESP_ERR_NOT_SUPPORTED; }
-int esp_openclaw_node_wifi_clear_credentials(void) { return ESP_ERR_NOT_SUPPORTED; }
 void app_main(void);
 int main(void)
 {

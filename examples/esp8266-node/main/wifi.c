@@ -27,6 +27,14 @@ static void schedule_retry(void)
     }
 }
 
+static esp_err_t start_station_link(void)
+{
+    xEventGroupSetBits(events, WANTED);
+    esp_err_t err = esp_wifi_connect();
+    if (err != ESP_OK) schedule_retry();
+    return err;
+}
+
 static void retry_connect(void *arg)
 {
     (void)arg;
@@ -79,10 +87,7 @@ esp_err_t esp_openclaw_node_wifi_start(void)
     esp_err_t err = esp_wifi_get_config(WIFI_IF_STA, &config);
     bool saved = config.sta.ssid[0] != 0;
     sodium_memzero(&config, sizeof(config));
-    if (err == ESP_OK && saved) {
-        xEventGroupSetBits(events, WANTED);
-        if (esp_wifi_connect() != ESP_OK) schedule_retry();
-    }
+    if (err == ESP_OK && saved) (void)start_station_link();
     return err;
 }
 
@@ -115,12 +120,12 @@ static esp_err_t configure(const char *ssid, const char *password)
         cfg.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
     }
     xSemaphoreTake(control, portMAX_DELAY);
-    stop_station_link();
+    // A refused write must not drop the current association or its retry timer.
     esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &cfg);
     sodium_memzero(&cfg, sizeof(cfg));
-    if (err == ESP_OK && n) {
-        xEventGroupSetBits(events, WANTED);
-        if (esp_wifi_connect() != ESP_OK) schedule_retry();
+    if (err == ESP_OK) {
+        stop_station_link();
+        if (n) (void)start_station_link();
     }
     xSemaphoreGive(control);
     return err;
@@ -152,9 +157,7 @@ esp_err_t esp_openclaw_node_wifi_connect(void)
     if (err == ESP_OK && !cfg.sta.ssid[0]) err = ESP_ERR_NOT_FOUND;
     sodium_memzero(&cfg, sizeof(cfg));
     if (err == ESP_OK && !esp_openclaw_node_wifi_is_connected()) {
-        xEventGroupSetBits(events, WANTED);
-        err = esp_wifi_connect();
-        if (err != ESP_OK) schedule_retry();
+        err = start_station_link();
     }
     xSemaphoreGive(control);
     return err;

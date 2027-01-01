@@ -22,9 +22,10 @@ static esp_err_t read_adc(esp_openclaw_node_handle_t node, void *context,
     }
     uint16_t raw = 0;
     err = adc_read(&raw);
-    if (err != ESP_OK) {
+    // The SDK can return ESP_OK with the TOUT failure sentinel 0xffff.
+    if (err != ESP_OK || raw > 1023) {
         error->message = "ADC read failed";
-        return err;
+        return err == ESP_OK ? ESP_FAIL : err;
     }
     cJSON *obj = cJSON_CreateObject();
     if (!obj || !cJSON_AddNumberToObject(obj, "unit", 1) ||

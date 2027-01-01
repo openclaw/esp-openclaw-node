@@ -123,6 +123,16 @@ class Bench:
         await self.start()
 
     async def provision(self):
+        # Successful writes must still change the adapter's connection state.
+        await self.command("wifi clear")
+        await self.wait("OC ok")
+        await self.command("status")
+        assert "wifi=0" in await self.wait("OC status id=")
+        await self.wait("OC ok")
+        await self.command("wifi set simulated")
+        await self.wait("OC wifi online")
+        await self.wait("OC ok")
+
         # A valid code cannot choose its own trust anchor.
         first = {"url": self.url, "bootstrapToken": self.boot}
         await self.reject("gateway setup-code " + b64(encode(first).encode()))
@@ -163,6 +173,8 @@ class Bench:
             await self.restart()
         else:
             await self.setup()
+        notice = await self.wait("OC Gateway certificate rejected")
+        assert "pin" in notice and "trusted Gateway host" in notice
         await self.wait("OC failed")
         assert self.pending.empty(), "WebSocket upgrade reached an untrusted peer"
         self.tls.load_cert_chain(self.root / "server.pem")
@@ -316,6 +328,32 @@ class Bench:
         if good:
             return json.loads(p["payloadJSON"])
         assert p["error"]["code"] and p["error"]["message"]
+        return p["error"]
+
+    async def rejected_wifi_update(self):
+        link = self.ws
+        failure = self.root / "fixture-reject-wifi"
+        failure.touch()
+        for change in ("wifi set replacement", "wifi clear"):
+            await self.reject(change)
+            status = await self.invoke("wifi.status")
+            assert status["connected"] and status["ssid"] == "simulated"
+            assert link is self.ws and not link.closed and self.pending.empty()
+        failure.unlink()
+        print("failed Wi-Fi set and clear preserved the active network and Gateway connection")
+
+    async def adc_samples(self):
+        sample = self.root / "fixture-adc"
+        for value in (-1, 65535, 1024, 0, 1023):
+            sample.write_text(str(value))
+            valid = 0 <= value <= 1023
+            result = await self.invoke("adc.read", {"channel": 0}, valid)
+            if valid:
+                assert result["raw"] == value
+            else:
+                assert result["message"] == "ADC read failed"
+        sample.unlink()
+        print("ADC driver error and out-of-range samples rejected; 0 and 1023 preserved")
 
     async def health(self):
         original = self.ws
@@ -383,6 +421,8 @@ class Bench:
         )
         assert (await self.invoke("device.status"))["network"]["status"] == "satisfied"
         assert (await self.invoke("wifi.status"))["connected"]
+        await self.rejected_wifi_update()
+        await self.adc_samples()
         assert (await self.invoke("adc.read", {"channel": 0})) == {
             "unit": 1,
             "channel": 0,

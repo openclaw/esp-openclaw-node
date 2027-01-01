@@ -115,6 +115,9 @@ static int verify_leaf(void *user, mbedtls_x509_crt *crt, int depth, uint32_t *f
         *flags |= MBEDTLS_X509_BADCERT_NOT_TRUSTED;
     else
         c->matched = true;
+    if (depth == 0 && *flags)
+        puts("OC Gateway certificate rejected; check the USB pin and name against "
+             "the public certificate on the trusted Gateway host");
     return 0;
 }
 

@@ -34,7 +34,7 @@ device tokens. It does not add a display, camera, shell or operator session.
 | `gpio.mode` | `{"pin":2,"mode":"input_output"}` | `input`, `output` or `input_output` |
 | `gpio.write` | `{"pin":2,"level":1}` | Must configure output first. Level 0/1 or boolean |
 | `gpio.read` | `{"pin":2}` | Returns digital level |
-| `adc.read` | `{"channel":0}` | External A0/TOUT, unit 1, raw count, no calibration |
+| `adc.read` | `{"channel":0}` | A0/TOUT, unit 1, raw 0–1023; invalid samples return an error |
 
 Use integer GPIO and channel numbers, not D labels. Only GPIO 2, 4, 5,
 12, 13, 14 and 16 are exposed. Pull-up is supported except on 16; pull-down
@@ -167,7 +167,9 @@ Gateway; do not reuse it as a setup code.
 
 ### 3. Enroll and verify
 
-After reboot set Wi-Fi if needed and wait for `OC wifi online`:
+After reboot set Wi-Fi if needed and wait for `OC wifi online`. A rejected
+settings write preserves the existing link. A saved configuration does not
+guarantee that the access point will accept it:
 
 ```text
 status
@@ -198,6 +200,14 @@ grant with no operator scopes, and successful calls. Test attached I/O only
 with authorization. Check that `reboot` returns the same ID and reconnects
 without another code. `gateway connect` requests the saved session;
 `gateway disconnect` requests a disconnect.
+
+For a board test, record the image SHA-256 and Gateway version. Compare
+`status` before setup, after `OC TLS 1.3 verified` and after reconnect.
+`heap` is current free heap in bytes; `min` is the SDK low-water mark since
+boot, not the largest available buffer. Check the `OC hello` and
+`OC health ignored` byte counts, then invoke `device.status` and verify
+that the Gateway's connection timestamp is unchanged. Redact device IDs,
+network details and credentials before sharing results.
 
 ## Receive limits
 

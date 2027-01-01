@@ -35,7 +35,7 @@ mkdir -p inc/{driver,freertos,lwip} obj
 # The mock.h pre-include supplies only the SDK APIs referenced by these sources.
 for h in esp_{err,log,event,transport_ws,system,timer,ota_ops,heap_caps,wifi,crt_bundle,console} \
          freertos/{FreeRTOS,task,semphr,queue,event_groups} driver/{uart,gpio,adc} \
-         nvs nvs_flash sodium lwip/{inet,sockets}; do
+         nvs nvs_flash sodium tcpip_adapter lwip/{inet,sockets}; do
     touch inc/"$h".h
 done
 grep -E '^#define CONFIG_(ESP_OPENCLAW_NODE_|IDF_TARGET)' "$build/config/sdkconfig.h" >inc/sdkconfig.h
@@ -46,7 +46,7 @@ cflags=("$tls_flag" -std=gnu11 -Wall -Werror=implicit-function-declaration -Werr
     -I "$work/lib/cJSON" -I "$work/lib/wslay/lib/includes" -DHAVE_ARPA_INET_H=1
     -DWSLAY_VERSION='"1.1.1"' -DCJSON_NESTING_LIMIT=16)
 files=("$n"/src/*.c "$p"/esp_openclaw_node_{common_device_node_cmd,example_json,example_repl_cmd,example_saved_session_reconnect}.c
-    "$s"/esp_openclaw_node_example_{cmd,gpio_node_cmd}.c "$ex"/main/{adc,app_main,params,trust,ws_client,endpoint,project,link}.c
+    "$s"/esp_openclaw_node_example_{cmd,gpio_node_cmd}.c "$ex"/main/{adc,app_main,params,trust,wifi,ws_client,endpoint,project,link}.c
     "$work/lib/cJSON/cJSON.c" "$build"/esp-idf/wslay/frame/{wslay_frame,wslay_net}.c
     "$work/sdk/components/console/split_argv.c" "$fixture/mock.c")
 objects=()
@@ -55,6 +55,7 @@ for f in "${files[@]}"; do
     objects+=("$o")
     defs=()
     case "$f" in
+        */wifi.c) defs=(-include "$fixture/station.h");;
         */adc.c|*/esp_openclaw_node_example_gpio_node_cmd.c)
             defs=(-Desp_openclaw_node_example_parse_json_params=oc_parse_io_params);;
         */esp_openclaw_node_example_repl_cmd.c)

@@ -149,7 +149,7 @@ typedef struct {
     int mode, clk_div;
 } adc_config_t;
 #define adc_init(c) ((c)->mode == ADC_READ_TOUT_MODE ? ESP_OK : ESP_FAIL)
-#define adc_read(v) (*(v) = 518, ESP_OK)
+int adc_read(uint16_t *raw);
 typedef struct {
     unsigned char ssid[33];
     int primary, rssi, authmode;

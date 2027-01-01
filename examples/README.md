@@ -2,7 +2,7 @@
 
 This directory contains thin board applications. Reusable provisioning and room-node policy live under `components/`.
 
-The board defaults use the [maintained public CA bundle](../certificates/README.md).
+The ESP-IDF board defaults use the [maintained public CA bundle](../certificates/README.md).
 Existing `sdkconfig` files need the documented bundle selection before rebuilding;
 changing defaults alone does not update configured builds or installed devices.
 
@@ -14,6 +14,13 @@ changing defaults alone does not update configured builds or installed devices.
 - [Waveshare 1.8-inch Watch Node](./waveshare-esp32-s3-touch-amoled-1.8-room-node/README.md) A 368×448 watch client with single-codec microphone/speaker, WakeNet, Talk, animated face, and Canvas.
 - [Waveshare AMOLED Room Node](./waveshare-esp32-s3-touch-amoled-2.06-room-node/README.md) An always-on room client with WakeNet, device AEC, WebRTC Talk, an A2UI/image Canvas, separate node/operator sessions, and an AMOLED-off idle state.
 - [M5Stack Tab5 Room Node](./m5stack-tab5-room-node/README.md) An ESP32-P4 room client using the Tab5 display revisions, C6 remote Wi-Fi, four-slot TDM audio, camera, sensors, SD, and USB-host/RS-485 status.
+
+## Experimental ESP8266 node
+
+The [ESP8266EX Wi-Fi node](./esp8266-node/README.md) runs the seven generic
+node commands on a 4 MiB board. It uses the separate ESP8266 RTOS SDK and
+supports plaintext `ws://` on an isolated, trusted LAN only. Build it locally;
+the ESP32 CI matrix and browser installer do not include this target.
 
 ## Unsupported community port
 

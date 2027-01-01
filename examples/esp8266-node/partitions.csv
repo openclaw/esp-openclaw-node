@@ -1,0 +1,6 @@
+# ESP8266: keep code in the first 1 MiB mapping; do not overlay an old Arduino
+# image's app bytes with NVS at the usual 0x9000. No erase-on-boot recovery.
+# Name,   Type, SubType, Offset,  Size
+factory,  app,  factory, 0x10000, 0xD0000
+nvs,      data, nvs,     0xE0000, 0x8000
+phy_init, data, phy,     0xE8000, 0x1000

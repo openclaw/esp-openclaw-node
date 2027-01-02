@@ -55,10 +55,18 @@ CI uses only its isolated SDK container and does not change shared checkouts.
 
 Firmware packaging independently verifies the actual SDK source delta, not a
 marker file. Its manifest records the dirty SDK state, base commit, patch
-SHA256, and patched-source SHA256; other examples still reject dirty SDKs.
+SHA256, and patched-source SHA256. Other examples still reject dirty SDKs.
 The separate ELF/map artifact copies that same firmware manifest unchanged.
-Retire the patch, helper and packaging exception together only after an
-upstream SDK fix is selected and qualified on affected hardware.
+
+[ESP-IDF 5.5.7](https://github.com/espressif/esp-idf/blob/90072eb93770b5edeea9fe97456a240fc71645fd/components/spi_flash/cache_utils.c#L65-L67)
+includes the same stack check as the patched SDK. Before retiring the SPM
+patch, test flash operations from a task with its stack in internal SPM on
+ESP32-P4 v1.3. Remove the patch and its packaging exception together.
+
+Update `scripts/idf_tab5_compat.py` for the new SDK commit. For
+[diagnostic builds](#nvs-diagnostic-build), require the NVS patch as the
+only SDK change. Keep its source and patch hashes in the firmware manifest.
+SDIO diagnostics also require this check.
 
 ### Camera CSI compatibility
 
@@ -105,11 +113,46 @@ before patching.
 Packaging requires `--camera-compat` in addition to this branch's SDK/SDIO flags.
 Its additive `camera_compatibility_patch` record retains SDK and SDIO provenance
 unchanged, and the separate symbols artifact receives the same manifest. Host
-tests execute the complete upstream mapper, including original-failure/patched-pass,
-raw bypass, sibling outputs and rejection cases; they do not execute CSI DMA or
-capture a frame. A successful native build is not physical camera qualification.
-Retire this patch and its explicit packaging mode together after selecting and
-qualifying an upstream component that matches the actual SDK contract.
+tests reproduce the failure in the upstream mapper and check that the patched
+mapper succeeds. They also cover raw bypass, other output formats and
+rejection cases. Neither the host tests nor a native build exercises CSI
+DMA or captures a frame.
+
+### Qualify the SDK and camera together
+
+Test ESP-IDF 5.5.7 with
+[`esp_video` 2.6.0](https://github.com/espressif/esp-video-components/blob/f9414be3aad71589cdbe4fb963e4a6ffeb080f75/esp_video/src/device/esp_video_csi_format.c#L506-L522).
+This mapper selects the post-ISP format starting with ESP-IDF 5.5.6.
+Without the camera patch, changing just one of the current pins still
+selects the sensor format for this build.
+
+Keep both patches and all their tests on the current build. Use a separate
+qualification branch to test the pair without the SPM and camera patches.
+
+1. Update the Tab5 image in [CI](../../.github/workflows/ci.yml) and the
+   `idf` and `espressif/esp_video` pins in [the manifest](main/idf_component.yml).
+   Adapt the [SDK helper](#isolated-sdk-compatibility-patch) to apply and
+   verify only the NVS patch. Update the SDK and packaging tests to require
+   its `diagnostic_patch` record without the SPM `compatibility_patch`.
+   Keep SDIO diagnostics enabled.
+2. Omit both calls to `scripts/tab5_camera_compat.py` in the Tab5 job.
+   The patch step after `idf.py reconfigure` and the `--verify-only` step
+   after Ninja both require 2.4.1.
+3. Replace the `test_tab5_camera_compat.py` step in the candidate job.
+   The [full suite](../../scripts/tests/test_tab5_camera_compat.py) requires
+   both the SPM patch checks and the 2.4.1 mapper hashes. Run the
+   [host fixture](../../scripts/tests/fixtures/test_tab5_camera_format.c)
+   against the stock 2.6.0 mapper using the SDK include substitution from
+   `ActualMapperTests`. Compile with `-DESP_IDF_VERSION=0x050507` and require
+   `processing`, `bypass` and `unsupported` to pass.
+4. Build from a clean commit. Omit `--camera-compat` when packaging the
+   candidate. The packager checks the unmodified component and its manifest
+   version against the resolved dependency lock.
+
+On the Tab5, check that `VIDIOC_STREAMON` succeeds. Run
+`camera.snap --facing front` and check the resulting image. After
+qualification, remove the camera patch and the `--camera-compat`
+packaging option together. Keep the NVS and SDIO diagnostic checks.
 
 ### NVS diagnostic build
 
@@ -293,9 +336,10 @@ the cause is identified and a repair is qualified.
 The official BSP manifest pins `esp_video ~2.0`, while P4-capable
 `esp_capture` requires `esp_video ^2.1`. The source-only BSP build bridge uses
 exact inspected commit `f0ef9497efce684997ce391edd19733483e250a5` without
-patching/copying BSP production source. The example pins esp_video 2.4.1 to
-match the CSI compatibility patch's verified registry source; a newer version
-requires qualifying that patch before changing the pin.
+patching or copying BSP production source. The example pins `esp_video` 2.4.1
+to match the CSI patch's verified registry source. Before changing the pin,
+[qualify the SDK and camera together](#qualify-the-sdk-and-camera-together).
+
 The exact commit tarball is the default. Developers who already have the same
 checkout may explicitly set `OPENCLAW_TAB5_BSP_LOCAL_PATH`; configuration
 rejects it unless HEAD is that commit and the worktree is clean.

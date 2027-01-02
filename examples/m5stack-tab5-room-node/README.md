@@ -1,7 +1,7 @@
 # M5Stack Tab5 Room Node
 
 Thin ESP32-P4 board adapter for the canonical `esp-openclaw-room-node`
-component, targeting ESP-IDF 5.5.5 and the `espressif/m5stack_tab5` 1.2.0~1
+component, targeting ESP-IDF 5.5.7 and the `espressif/m5stack_tab5` 1.2.0~1
 source/API contract.
 
 ## Build and provision
@@ -20,151 +20,67 @@ do not override a previously saved allocator choice. CI verifies the resolved
 `sdkconfig` as well as the checked-in defaults. Host tests and firmware builds
 do not replace a physical boot and display check on the installed board.
 
-### Isolated SDK compatibility patch
+### SDK and camera versions
 
-Tab5 CI applies `patches/esp-idf/tab5-spm-stack-sanity.patch` to SDK commit
-`362a1776ec212788fda95f75b733bfdde3a0c394` before configuring the build. This is
-ESP-IDF plus a tracked compatibility patch, not pristine ESP-IDF 5.5.5.
+Use [ESP-IDF 5.5.7](https://github.com/espressif/esp-idf/tree/90072eb93770b5edeea9fe97456a240fc71645fd)
+with [`esp_video` 2.6.0](https://github.com/espressif/esp-video-components/blob/f9414be3aad71589cdbe4fb963e4a6ffeb080f75/esp_video/src/device/esp_video_csi_format.c#L506-L522).
+Start with a clean SDK and a fresh build directory. The [manifest](main/idf_component.yml)
+pins both versions. Leave the SDK flash driver and the camera component unmodified.
 
-On ESP32-P4 v1.3, internal SPM can hold an ordinary task stack but is omitted
-from this SDK's flash-operation stack-sanity predicate. See
-[ESP-IDF issue 19020](https://github.com/espressif/esp-idf/issues/19020).
-The patch adds only the `SOC_MEM_SPM_SUPPORTED`-guarded `esp_ptr_in_spm(sp)`
-case. It retains the assertion and existing DRAM/RTC checks; it does not make
-PSRAM stacks safe for flash access or change allocation policy.
+On ESP32-P4 v1.3, a task can use a stack in internal SPM. The SDK's
+[flash stack check](https://github.com/espressif/esp-idf/blob/90072eb93770b5edeea9fe97456a240fc71645fd/components/spi_flash/cache_utils.c#L57-L69)
+accepts that stack. Keep the assertion enabled. External PSRAM stacks
+remain unsuitable for flash operations.
 
-The connected qualification board is ESP32-P4 v1.3. The existing profile sets
-`CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y`; inspected image headers have minimum
-revision 0 and maximum revision 199. This is not evidence that the same binary
-supports revision 3 or newer silicon. Other P4 revisions remain physically
-unqualified, and this patch does not change chip-revision selections.
-
-For manual reproduction, use a dedicated SDK checkout at the exact commit,
-never a shared SDK installation. From this example directory, explicitly
-apply the patch before `idf.py reconfigure` or `idf.py build`:
-
-```sh
-python3 ../../scripts/idf_tab5_compat.py --idf-path "$IDF_PATH"
-python3 ../../scripts/idf_tab5_compat.py --idf-path "$IDF_PATH" --verify-only
-```
-
-The helper rejects another SDK base, unrelated tracked/untracked changes,
-changed patch bytes, or an unexpected complete source file. An already-applied
-exact patch is verified without reapplying it. CMake never edits the SDK.
-CI uses only its isolated SDK container and does not change shared checkouts.
-
-Firmware packaging independently verifies the actual SDK source delta, not a
-marker file. Its manifest records the dirty SDK state, base commit, patch
-SHA256, and patched-source SHA256. Other examples still reject dirty SDKs.
-The separate ELF/map artifact copies that same firmware manifest unchanged.
-
-[ESP-IDF 5.5.7](https://github.com/espressif/esp-idf/blob/90072eb93770b5edeea9fe97456a240fc71645fd/components/spi_flash/cache_utils.c#L65-L67)
-includes the same stack check as the patched SDK. Before retiring the SPM
-patch, test flash operations from a task with its stack in internal SPM on
-ESP32-P4 v1.3. Remove the patch and its packaging exception together.
-
-Update `scripts/idf_tab5_compat.py` for the new SDK commit. For
-[diagnostic builds](#nvs-diagnostic-build), require the NVS patch as the
-only SDK change. Keep its source and patch hashes in the firmware manifest.
-SDIO diagnostics also require this check.
-
-### Camera CSI compatibility
-
-Tab5 CI additionally applies `patches/esp-video/tab5-csi-post-isp-format.patch`
-to the published `esp_video` 2.4.1 component at revision
-`67a555a517b7aa4753836432453659abfaca393a`. That component's IDF<6 mapping asks
-CSI to convert the sensor's RAW8 format to RGB565. The exact SDK above has
-backported the post-ISP CSI contract: on P4 revisions below 3, CSI input and
-output must match. The captured revision-1.3 failure was at `VIDIOC_STREAMON`,
-errno 3, which this video component maps from `ESP_ERR_NOT_SUPPORTED`.
-See [esp-video-components issue 98](https://github.com/espressif/esp-video-components/issues/98)
-for a related report; its different board/sensor is not Tab5 qualification.
-
-The patch keeps ISP conversion RAW8 to RGB565, then passes RGB565 to RGB565
-through CSI. This preserves 16-bit output and DMA sizing; it does not pass
-RAW8 through while claiming RGB565 buffers. Raw bypass, unsupported-format
-checks, SDK guards, allocation, sensor settings, and chip-revision selections
-are unchanged.
-
-Use only the isolated SDK and diagnostic profile described on this page.
-After SDK patching and `idf.py reconfigure`, apply the camera patch alongside
-the SDIO patches below, then build with normal Ninja:
-
-```sh
-python3 ../../scripts/tab5_camera_compat.py --idf-path "$IDF_PATH" \
-  --project-path . --component-path managed_components/espressif__esp_video --build-path build
-ninja -C build -j2
-python3 ../../scripts/tab5_camera_compat.py --idf-path "$IDF_PATH" \
-  --project-path . --component-path managed_components/espressif__esp_video --build-path build --verify-only
-```
-
-Application is gated by the exact SDK commit and CSI source hash, unchanged
-early-P4 profile, registry lock/manifest, original whole-component/source hashes,
-and tracked patch hash. Another SDK is refused without modifying it; no version
-macro is spoofed. After Ninja, verification checks the configured mapper path,
-current RISC-V object, and final patched component/source hashes. Component-manager
-integrity markers are never rewritten; stop if reconfiguration rejects a modified
-component rather than bypassing its checks.
-
-Component directories may live in a Git worktree or a standalone source tree,
-including on a separate filesystem. Invalid or broken Git metadata is rejected
-before patching.
-
-Packaging requires `--camera-compat` in addition to this branch's SDK/SDIO flags.
-Its additive `camera_compatibility_patch` record retains SDK and SDIO provenance
-unchanged, and the separate symbols artifact receives the same manifest. Host
-tests reproduce the failure in the upstream mapper and check that the patched
-mapper succeeds. They also cover raw bypass, other output formats and
-rejection cases. Neither the host tests nor a native build exercises CSI
-DMA or captures a frame.
+The camera sensor supplies RAW8 and the ISP converts it to RGB565. On this
+board, CSI input and output formats must match. Earlier builds could fail
+at `VIDIOC_STREAMON` with errno 3 (`ESP_ERR_NOT_SUPPORTED`) when CSI
+received the sensor format. Starting with SDK 5.5.6, the 2.6.0 mapper
+selects RGB565 for both sides of CSI. Upgrading only one of the old pins
+still selected RAW8 in the processing path.
 
 ### Qualify the SDK and camera together
 
-Test ESP-IDF 5.5.7 with
-[`esp_video` 2.6.0](https://github.com/espressif/esp-video-components/blob/f9414be3aad71589cdbe4fb963e4a6ffeb080f75/esp_video/src/device/esp_video_csi_format.c#L506-L522).
-This mapper selects the post-ISP format starting with ESP-IDF 5.5.6.
-Without the camera patch, changing just one of the current pins still
-selects the sensor format for this build.
+After `idf.py reconfigure`, run the mapper tests in the ESP-IDF environment.
 
-Keep both patches and all their tests on the current build. Use a separate
-qualification branch to test the pair without the SPM and camera patches.
+```sh
+ESP_VIDEO_COMPONENT_DIR=managed_components/espressif__esp_video \
+  python3 -m unittest discover -s ../../scripts/tests -p test_tab5_camera.py -v
+```
 
-1. Update the Tab5 image in [CI](../../.github/workflows/ci.yml) and the
-   `idf` and `espressif/esp_video` pins in [the manifest](main/idf_component.yml).
-   Adapt the [SDK helper](#isolated-sdk-compatibility-patch) to apply and
-   verify only the NVS patch. Update the SDK and packaging tests to require
-   its `diagnostic_patch` record without the SPM `compatibility_patch`.
-   Keep SDIO diagnostics enabled.
-2. Omit both calls to `scripts/tab5_camera_compat.py` in the Tab5 job.
-   The patch step after `idf.py reconfigure` and the `--verify-only` step
-   after Ninja both require 2.4.1.
-3. Replace the `test_tab5_camera_compat.py` step in the candidate job.
-   The [full suite](../../scripts/tests/test_tab5_camera_compat.py) requires
-   both the SPM patch checks and the 2.4.1 mapper hashes. Run the
-   [host fixture](../../scripts/tests/fixtures/test_tab5_camera_format.c)
-   against the stock 2.6.0 mapper using the SDK include substitution from
-   `ActualMapperTests`. Compile with `-DESP_IDF_VERSION=0x050507` and require
-   `processing`, `bypass` and `unsupported` to pass.
-4. Build from a clean commit. Omit `--camera-compat` when packaging the
-   candidate. The packager checks the unmodified component and its manifest
-   version against the resolved dependency lock.
+The tests exercise processing, raw bypass and unsupported formats. Packaging
+checks the component bytes and manifest against the dependency lock. For
+2.6.0 it also checks the compiler input and the RISC-V object and records
+their hashes in `camera_mapper`.
 
-On the Tab5, check that `VIDIOC_STREAMON` succeeds. Run
-`camera.snap --facing front` and check the resulting image. After
-qualification, remove the camera patch and the `--camera-compat`
-packaging option together. Keep the NVS and SDIO diagnostic checks.
+On ESP32-P4 v1.3, test a flash operation from a task with its stack in
+internal SPM. Confirm that `VIDIOC_STREAMON` succeeds, then [capture a front
+camera image](#commands-and-policy) and inspect it. Host tests cannot
+exercise the camera DMA path. The example still selects
+`CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y` with revision range 0–199. Use
+separate firmware and hardware checks for revision 3 and later.
 
 ### NVS diagnostic build
 
-This diagnostic branch additionally applies
-`patches/esp-idf/tab5-nvs-first-failure.patch` in Tab5 CI. It does not repair
-session loss or change storage, retry, initialization recovery, or allocation
-policy. The SDK base and SPM patch above remain unchanged. Manual diagnostic
-builds must explicitly add `--nvs-diagnostics` to both helper commands above;
-packaging requires the same option. Verification permits exactly the two
-approved dirty SDK paths, with separate `compatibility_patch` and
-`diagnostic_patch` manifest records. The symbol artifact retains that same
-manifest.
+Tab5 CI uses a dedicated SDK checkout at `90072eb93770b5edeea9fe97456a240fc71645fd`.
+For a diagnostic build, run these commands in the example directory
+before configuring the project. Use an isolated checkout so the diagnostic
+patch stays out of other builds.
+
+```sh
+python3 ../../scripts/idf_tab5_compat.py --idf-path "$IDF_PATH" --nvs-diagnostics
+python3 ../../scripts/idf_tab5_compat.py --idf-path "$IDF_PATH" --nvs-diagnostics --verify-only
+```
+
+The helper verifies the stock flash and CSI drivers and accepts exactly
+one SDK change, `patches/esp-idf/tab5-nvs-first-failure.patch`. Repeating
+the command verifies the same bytes. Pass `--nvs-diagnostics` when packaging
+this build. Packaging checks the SDK again and records the patch and
+source hashes under `idf.diagnostic_patch` in the firmware and symbol
+manifests. Other examples require a clean SDK.
+
+The probe records NVS failures. Session storage, retries, initialization
+recovery and allocation policy stay the same.
 
 The following unprefixed records contain fixed numeric fields only.
 Capture them before filtering for normal I/W/E log prefixes:
@@ -268,7 +184,7 @@ for cache alignment. Other targets retain the original DMA allocation.
 
 This addresses a captured 6,144-byte streaming allocation failure with only
 a 3,072-byte largest DMA block. TX, register buffers, packet pools, assertions,
-512-byte padding, reads, counters, task stacks, SDK patches, and configuration
+512-byte padding, reads, counters, task stacks, SDK diagnostics, and configuration
 are unchanged. It is not a claim that all SDIO allocation failures are resolved;
 this profile still needs physical qualification.
 
@@ -336,8 +252,8 @@ the cause is identified and a repair is qualified.
 The official BSP manifest pins `esp_video ~2.0`, while P4-capable
 `esp_capture` requires `esp_video ^2.1`. The source-only BSP build bridge uses
 exact inspected commit `f0ef9497efce684997ce391edd19733483e250a5` without
-patching or copying BSP production source. The example pins `esp_video` 2.4.1
-to match the CSI patch's verified registry source. Before changing the pin,
+patching or copying BSP production source. The example pins `esp_video` 2.6.0.
+Before changing either pin,
 [qualify the SDK and camera together](#qualify-the-sdk-and-camera-together).
 
 The exact commit tarball is the default. Developers who already have the same

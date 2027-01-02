@@ -23,7 +23,6 @@ TOOLS = {
     "scripts/publish_web_firmware.sh": "",
     "scripts/release-preflight.py": "",
     "scripts/stage_web_firmware.py": "input output version commit run-id run-attempt",
-    "scripts/tab5_camera_compat.py": "project-path component-path build-path idf-path",
     "scripts/tab5_sdio_diagnostics.py": "project-path component-path build-path",
     "scripts/tests/run_idf_srp_host_tests.py": "idf-path mbedtls-path",
     "scripts/update_certificate_bundle.py": "idf-path output",

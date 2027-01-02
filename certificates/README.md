@@ -10,12 +10,12 @@ caller-selected SDK bundle settings are unchanged.
 
 The 146 public roots match the FULL bundle in ESP-IDF v5.5.7
 (`90072eb93770b5edeea9fe97456a240fc71645fd`). The generator also accepts the
-selected Tab5 SDK (`362a1776ec212788fda95f75b733bfdde3a0c394`).
+previous Tab5 SDK (`362a1776ec212788fda95f75b733bfdde3a0c394`).
 
 | Input | SHA256 |
 | --- | --- |
 | v5.5.7 `cacrt_all.pem` | `909257516c3e376619363d830c41a72ae16469762c76f02fa26df38aa797a32d` |
-| Tab5 `cacrt_all.pem` | `50a6277ec69113f00c5fd45f09e8b97a4b3e32daa35d3a95ab30137a55386cef` |
+| Previous Tab5 `cacrt_all.pem` | `50a6277ec69113f00c5fd45f09e8b97a4b3e32daa35d3a95ab30137a55386cef` |
 | `cacrt_local.pem` | `98154a7a09134484dc889e725b95a030d423b7b09cb0b3d219ac3fcc8e07f29e` |
 
 For older SDK inputs, the generator excludes AAA and G3 following

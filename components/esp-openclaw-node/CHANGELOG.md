@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Build the Tab5 example with ESP-IDF 5.5.7 and `esp_video` 2.6.0. Start with a clean SDK and component tree. The SDK handles internal SPM stacks and the camera component selects the post-ISP format. CI still applies NVS and SDIO diagnostics.
+
 ## 1.4.1 - 2026-12-22
 
 **Highlights:** USB commands now show usage for `--help` without rebooting the board or sending a Gateway request. Blank test filters no longer run every test, and empty output paths no longer write to the working directory. Example firmware drops two deprecated emSign roots.

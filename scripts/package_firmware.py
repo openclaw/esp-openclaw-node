@@ -234,6 +234,8 @@ def package_firmware(project, build, output, target, provenance, dependencies,
         camera = project / "managed_components/espressif__esp_video"
         if CAMERA_COMPONENT in dependencies["dependencies"] or camera.exists():
             camera_mapper = verify_camera_component(project, camera, build, dependencies)
+        if nvs_diagnostics and camera_mapper is None:
+            raise ValueError("Tab5 diagnostics require a verified camera mapper")
     normalize = [(build, "<build>"), (project, "<project>"), (repo, "<repository>"), (idf, "<idf>")]
     lock_file = checked_file(project / "dependencies.lock", roots)
     manifest = {

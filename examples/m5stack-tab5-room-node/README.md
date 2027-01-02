@@ -24,8 +24,11 @@ do not replace a physical boot and display check on the installed board.
 
 Use [ESP-IDF 5.5.7](https://github.com/espressif/esp-idf/tree/90072eb93770b5edeea9fe97456a240fc71645fd)
 with [`esp_video` 2.6.0](https://github.com/espressif/esp-video-components/blob/f9414be3aad71589cdbe4fb963e4a6ffeb080f75/esp_video/src/device/esp_video_csi_format.c#L506-L522).
-Start with a clean SDK and a fresh build directory. The [manifest](main/idf_component.yml)
-pins both versions. Leave the SDK flash driver and the camera component unmodified.
+The [manifest](main/idf_component.yml) pins both versions. If you already
+built firmware with the old patches, keep that checkout and SDK intact.
+Use a separate worktree and a clean SDK for this build. The old patched
+`managed_components/espressif__esp_video` directory sits beside `build`
+and survives a build directory cleanup.
 
 On ESP32-P4 v1.3, a task can use a stack in internal SPM. The SDK's
 [flash stack check](https://github.com/espressif/esp-idf/blob/90072eb93770b5edeea9fe97456a240fc71645fd/components/spi_flash/cache_utils.c#L57-L69)
@@ -51,7 +54,9 @@ ESP_VIDEO_COMPONENT_DIR=managed_components/espressif__esp_video \
 The tests exercise processing, raw bypass and unsupported formats. Packaging
 checks the component bytes and manifest against the dependency lock. For
 2.6.0 it also checks the compiler input and the RISC-V object and records
-their hashes in `camera_mapper`.
+their hashes in `camera_mapper`. Diagnostic bundles require that record.
+A missing camera component or a different version stops packaging before
+it writes the firmware bundle.
 
 On ESP32-P4 v1.3, test a flash operation from a task with its stack in
 internal SPM. Confirm that `VIDIOC_STREAMON` succeeds, then [capture a front

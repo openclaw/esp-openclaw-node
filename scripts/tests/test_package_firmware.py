@@ -446,26 +446,32 @@ class FirmwareBundleTests(unittest.TestCase):
                 self.package()
             self.assertFalse(self.output.exists())
 
-    def test_diagnostic_bundle_requires_explicit_mode_and_records_only_the_nvs_patch(self):
+    def test_diagnostic_bundle_requires_explicit_mode_and_camera_proof(self):
         self.configure_tab5()
         base = seed_sdk(self.idf)
         with fixture_profile(base):
-            expected = compat.apply_sdk_patch(self.idf)
-            self.description["git_revision"] = "v5.5.7-fixture-dirty"
-            with self.assertRaises(ValueError):
+            compat.apply_sdk_patch(self.idf)
+            with self.assertRaisesRegex(ValueError, "IDF contains modified source"):
                 self.package()
             self.assertFalse(self.output.exists())
-            self.package(nvs_diagnostics=True)
-        metadata = json.loads((self.output / "manifest.json").read_text())["idf"]
-        self.assertTrue(metadata["dirty"])
-        self.assertEqual(metadata["commit"], base)
-        self.assertEqual(metadata["build_revision"], "v5.5.7-fixture-dirty")
-        self.assertNotIn("compatibility_patch", metadata)
-        self.assertEqual(metadata["diagnostic_patch"], expected["diagnostic_patch"])
-        self.assertEqual(
-            metadata["diagnostic_patch"]["patched_source_sha256"],
-            firmware.sha256(self.idf / compat.DIAGNOSTIC_SOURCE_PATH),
-        )
+            self.assertTrue(self.dependencies["dependencies"])
+            self.assertNotIn(camera.COMPONENT, self.dependencies["dependencies"])
+            self.assertFalse((self.project / "managed_components/espressif__esp_video").exists())
+            with self.assertRaisesRegex(ValueError, "verified camera mapper"):
+                self.package(nvs_diagnostics=True)
+            self.assertFalse(self.output.exists())
+
+    @unittest.skipUnless(HAS_MANAGER, "actual component hashing runs in the IDF environment")
+    def test_diagnostic_bundle_rejects_an_alternate_lock_valid_camera(self):
+        self.configure_tab5()
+        base = seed_sdk(self.idf)
+        with fixture_profile(base), camera_fixture(
+                self.project, self.build, self.dependencies) as component:
+            compat.apply_sdk_patch(self.idf)
+            resolve_alternate_camera(component, self.build, self.dependencies)
+            with self.assertRaisesRegex(ValueError, "verified camera mapper"):
+                self.package(nvs_diagnostics=True)
+            self.assertFalse(self.output.exists())
 
     def test_diagnostic_mode_rejects_clean_sdk_and_non_tab5(self):
         with self.assertRaises(ValueError):
@@ -480,6 +486,10 @@ class FirmwareBundleTests(unittest.TestCase):
                 self.package(nvs_diagnostics=True)
         self.assertFalse(self.output.exists())
 
+    def add_stock_camera(self):
+        component = self.enterContext(camera_fixture(self.project, self.build, self.dependencies))
+        write_object(self.build, component / camera.SOURCE_PATH)
+
     @unittest.skipUnless(HAS_MANAGER, "actual component hashing runs in the IDF environment")
     def test_sdio_profile_is_explicit_and_records_actual_component_and_sdk_patches(self):
         self.configure_tab5()
@@ -487,6 +497,7 @@ class FirmwareBundleTests(unittest.TestCase):
         with fixture_profile(base), component_fixture(
                 self.project, self.build, self.dependencies) as component:
             compat.apply_sdk_patch(self.idf)
+            self.add_stock_camera()
             expected = sdio.apply_component_patch(
                 self.project, component, self.build, self.dependencies,
             )
@@ -508,6 +519,7 @@ class FirmwareBundleTests(unittest.TestCase):
         with fixture_profile(base), component_fixture(
                 self.project, self.build, self.dependencies) as component:
             compat.apply_sdk_patch(self.idf)
+            self.add_stock_camera()
             sdio.apply_component_patch(self.project, component, self.build, self.dependencies)
             (component / "other.c").write_text("/* Unexpected edit. */\n")
             with self.assertRaises(ValueError):
@@ -530,6 +542,7 @@ class FirmwareBundleTests(unittest.TestCase):
         with fixture_profile(base), component_fixture(
                 self.project, self.build, self.dependencies) as component:
             compat.apply_sdk_patch(self.idf)
+            self.add_stock_camera()
             expected = sdio.apply_component_patch(
                 self.project, component, self.build, self.dependencies, psram_rx=True,
             )
@@ -562,6 +575,7 @@ class FirmwareBundleTests(unittest.TestCase):
                 self.project, self.build, self.dependencies) as sdio_component, camera_fixture(
                 self.project, self.build, self.dependencies) as component:
             expected_sdk = compat.apply_sdk_patch(self.idf)
+            self.description["git_revision"] = "v5.5.7-fixture-dirty"
             expected_sdio = sdio.apply_component_patch(
                 self.project, sdio_component, self.build, self.dependencies, psram_rx=True)
             with self.assertRaises(FileNotFoundError):
@@ -584,7 +598,14 @@ class FirmwareBundleTests(unittest.TestCase):
             self.package(True, True, True)
             manifest = json.loads((self.output / "manifest.json").read_text())
             self.assertEqual(manifest["component_compatibility_patch"], expected_sdio)
+            self.assertTrue(manifest["idf"]["dirty"])
+            self.assertEqual(manifest["idf"]["commit"], base)
+            self.assertEqual(manifest["idf"]["build_revision"], "v5.5.7-fixture-dirty")
             self.assertEqual(manifest["idf"]["diagnostic_patch"], expected_sdk["diagnostic_patch"])
+            self.assertEqual(
+                manifest["idf"]["diagnostic_patch"]["patched_source_sha256"],
+                firmware.sha256(self.idf / compat.DIAGNOSTIC_SOURCE_PATH),
+            )
             self.assertNotIn("compatibility_patch", manifest["idf"])
             self.assertNotIn("camera_compatibility_patch", manifest)
             mapper = manifest["camera_mapper"]

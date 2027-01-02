@@ -3,7 +3,6 @@
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import os
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,31 +13,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import idf_tab5_compat as compat
 
 
-ORIGINAL = b"""/* Synthetic SDK fixture, not a copy of the complete SDK source. */
-static inline bool esp_task_stack_is_sane_cache_disabled(void)
-{
-    const void *sp = (const void *)esp_cpu_get_sp();
-
-    return esp_ptr_in_dram(sp)
-#if CONFIG_ESP_SYSTEM_ALLOW_RTC_FAST_MEM_AS_HEAP
-           || esp_ptr_in_rtc_dram_fast(sp)
-#endif
-           ;
-}
-"""
-PATCHED = ORIGINAL.replace(
-    b"           ;",
-    b"#if SOC_MEM_SPM_SUPPORTED\n           || esp_ptr_in_spm(sp)\n#endif\n           ;",
-)
+STOCK = {path: f"/* Stock fixture for {path} */\n".encode() for path in compat.STOCK_SOURCES}
+ORIGINAL = (Path(__file__).parent / "fixtures/nvs_partition.cpp").read_bytes()
 
 
 def seed_sdk(idf):
-    source = idf / compat.SOURCE_PATH
-    source.parent.mkdir(parents=True, exist_ok=True)
-    source.write_bytes(ORIGINAL)
+    for path, data in STOCK.items():
+        source = idf / path
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_bytes(data)
     diagnostic = idf / compat.DIAGNOSTIC_SOURCE_PATH
     diagnostic.parent.mkdir(parents=True, exist_ok=True)
-    diagnostic.write_bytes((Path(__file__).parent / "fixtures/nvs_partition.cpp").read_bytes())
+    diagnostic.write_bytes(ORIGINAL)
     (idf / "other.c").write_text("/* unchanged SDK fixture */\n")
     compat.git(idf, "add", ".")
     compat.git(
@@ -53,8 +39,7 @@ def fixture_profile(base):
     # Use real Git state and the real tracked patch with a small synthetic base.
     with patch.multiple(
         compat, BASE_COMMIT=base,
-        ORIGINAL_SHA256=compat.digest(ORIGINAL),
-        PATCHED_SHA256=compat.digest(PATCHED),
+        STOCK_SOURCES={path: compat.digest(data) for path, data in STOCK.items()},
     ):
         yield
 
@@ -72,18 +57,39 @@ class SdkCompatibilityTests(unittest.TestCase):
         compat.git(self.idf, "init", "-q")
         self.base = seed_sdk(self.idf)
         contexts.enter_context(fixture_profile(self.base))
-        self.source = self.idf / compat.SOURCE_PATH
+        self.source = self.idf / compat.DIAGNOSTIC_SOURCE_PATH
 
-    def test_apply_and_repeat_preserve_exact_delta_and_report_actual_hashes(self):
+    def test_nvs_is_the_only_change_and_repeating_verifies_real_bytes(self):
         metadata = compat.apply_sdk_patch(self.idf)
-        self.assertEqual(self.source.read_bytes(), PATCHED)
-        self.assertEqual(compat.git(self.idf, "status", "--porcelain=v1", "-z"), compat.PATCHED_STATUS)
-        self.assertEqual(metadata["compatibility_patch"]["base_commit"], self.base)
-        self.assertEqual(metadata["compatibility_patch"]["patch_sha256"], compat.digest(compat.PATCH_PATH.read_bytes()))
-        self.assertEqual(metadata["compatibility_patch"]["patched_source_sha256"], compat.digest(self.source.read_bytes()))
+        self.assertEqual(compat.git(self.idf, "status", "--porcelain=v1", "-z"), compat.DIAGNOSTIC_STATUS)
+        self.assertEqual(set(metadata), {"diagnostic_patch"})
+        patch_record = metadata["diagnostic_patch"]
+        self.assertEqual(patch_record["base_commit"], self.base)
+        self.assertEqual(patch_record["patch_sha256"], compat.digest(compat.DIAGNOSTIC_PATCH_PATH.read_bytes()))
+        self.assertEqual(patch_record["original_source_sha256"], compat.digest(ORIGINAL))
+        self.assertEqual(patch_record["patched_source_sha256"], compat.digest(self.source.read_bytes()))
         self.assertEqual(compat.apply_sdk_patch(self.idf), metadata)
         self.assertEqual(compat.verify_sdk_patch(self.idf), metadata)
-        self.assertEqual(self.source.read_bytes(), PATCHED)
+        for path, data in STOCK.items():
+            self.assertEqual((self.idf / path).read_bytes(), data)
+
+    def test_flash_or_csi_edit_prevents_application_and_verification(self):
+        for path, data in STOCK.items():
+            with self.subTest(path=path):
+                source = self.idf / path
+                source.write_bytes(data + b"/* changed */\n")
+                with self.assertRaisesRegex(ValueError, "stock flash and CSI"):
+                    compat.apply_sdk_patch(self.idf)
+                self.assertEqual(self.source.read_bytes(), ORIGINAL)
+                source.write_bytes(data)
+        compat.apply_sdk_patch(self.idf)
+        for path, data in STOCK.items():
+            with self.subTest(path=path):
+                source = self.idf / path
+                source.write_bytes(data + b"/* changed */\n")
+                with self.assertRaisesRegex(ValueError, "stock flash and CSI"):
+                    compat.verify_sdk_patch(self.idf)
+                source.write_bytes(data)
 
     def test_verify_does_not_apply_to_clean_sdk(self):
         with self.assertRaises(ValueError):
@@ -114,27 +120,28 @@ class SdkCompatibilityTests(unittest.TestCase):
     def test_patch_tampering_is_rejected_before_mutation(self):
         with tempfile.TemporaryDirectory(prefix="patch-tamper-") as root:
             altered = Path(root) / "altered.patch"
-            altered.write_bytes(compat.PATCH_PATH.read_bytes() + b"\n")
-            with patch.object(compat, "PATCH_PATH", altered), self.assertRaises(ValueError):
+            altered.write_bytes(compat.DIAGNOSTIC_PATCH_PATH.read_bytes() + b"\n")
+            with patch.object(compat, "DIAGNOSTIC_PATCH_PATH", altered), self.assertRaises(ValueError):
                 compat.apply_sdk_patch(self.idf)
         self.assertEqual(self.source.read_bytes(), ORIGINAL)
 
     def test_unexpected_original_whole_file_is_rejected(self):
-        with patch.object(compat, "ORIGINAL_SHA256", "0" * 64), self.assertRaises(ValueError):
+        with patch.object(compat, "DIAGNOSTIC_ORIGINAL_SHA256", "0" * 64), self.assertRaises(ValueError):
             compat.apply_sdk_patch(self.idf)
         self.assertEqual(self.source.read_bytes(), ORIGINAL)
 
     def test_patched_source_tampering_is_not_idempotent_success(self):
         compat.apply_sdk_patch(self.idf)
-        self.source.write_bytes(PATCHED + b"/* unrelated change */\n")
+        tampered = self.source.read_bytes() + b"/* unrelated change */\n"
+        self.source.write_bytes(tampered)
         for operation in (compat.apply_sdk_patch, compat.verify_sdk_patch):
             with self.subTest(operation=operation.__name__), self.assertRaises(ValueError):
                 operation(self.idf)
-        self.assertEqual(self.source.read_bytes(), PATCHED + b"/* unrelated change */\n")
+        self.assertEqual(self.source.read_bytes(), tampered)
 
     def test_staged_patch_is_not_the_expected_worktree_delta(self):
         compat.apply_sdk_patch(self.idf)
-        compat.git(self.idf, "add", compat.SOURCE_PATH)
+        compat.git(self.idf, "add", compat.DIAGNOSTIC_SOURCE_PATH)
         with self.assertRaises(ValueError):
             compat.verify_sdk_patch(self.idf)
 
@@ -143,38 +150,11 @@ class SdkCompatibilityTests(unittest.TestCase):
             compat.apply_sdk_patch(self.source.parent)
         self.assertEqual(self.source.read_bytes(), ORIGINAL)
 
-    def test_diagnostics_apply_from_clean_or_compatibility_only_and_are_idempotent(self):
-        compat.apply_sdk_patch(self.idf)
-        metadata = compat.apply_sdk_patch(self.idf, nvs_diagnostics=True)
-        self.assertEqual(compat.git(self.idf, "status", "--porcelain=v1", "-z"), compat.DIAGNOSTIC_STATUS)
-        self.assertEqual(metadata["diagnostic_patch"]["patched_source_sha256"],
-                         compat.digest((self.idf / compat.DIAGNOSTIC_SOURCE_PATH).read_bytes()))
-        self.assertEqual(compat.apply_sdk_patch(self.idf, nvs_diagnostics=True), metadata)
-        self.assertEqual(compat.verify_sdk_patch(self.idf, nvs_diagnostics=True), metadata)
+    def test_diagnostic_input_is_checked_before_mutation(self):
+        self.source.write_bytes(ORIGINAL + b"\n")
         with self.assertRaises(ValueError):
-            compat.verify_sdk_patch(self.idf)
-
-    def test_diagnostics_reject_wrong_base_dirt_and_tampering_before_mutation(self):
-        source = self.idf / compat.DIAGNOSTIC_SOURCE_PATH
-        original = source.read_bytes()
-        with patch.object(compat, "BASE_COMMIT", "0" * 40), self.assertRaises(ValueError):
-            compat.apply_sdk_patch(self.idf, nvs_diagnostics=True)
-        with patch.object(compat, "DIAGNOSTIC_PATCH_SHA256", "0" * 64), self.assertRaises(ValueError):
-            compat.apply_sdk_patch(self.idf, nvs_diagnostics=True)
-        source.write_bytes(original + b"\n")
-        with self.assertRaises(ValueError):
-            compat.apply_sdk_patch(self.idf, nvs_diagnostics=True)
-        self.assertEqual(self.source.read_bytes(), ORIGINAL)
-        source.write_bytes(original)
-        metadata = compat.apply_sdk_patch(self.idf, nvs_diagnostics=True)
-        self.assertEqual(metadata["diagnostic_patch"]["base_commit"], self.base)
-        source.write_bytes(source.read_bytes() + b"\n")
-        for operation in (compat.apply_sdk_patch, compat.verify_sdk_patch):
-            with self.subTest(operation=operation.__name__), self.assertRaises(ValueError):
-                operation(self.idf, nvs_diagnostics=True)
-        (self.idf / "other.c").write_text("unrelated\n")
-        with self.assertRaises(ValueError):
-            compat.verify_sdk_patch(self.idf, nvs_diagnostics=True)
+            compat.apply_sdk_patch(self.idf)
+        self.assertEqual(self.source.read_bytes(), ORIGINAL + b"\n")
 
 
 if __name__ == "__main__":

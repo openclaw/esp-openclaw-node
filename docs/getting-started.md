@@ -6,9 +6,8 @@ Use this guide to connect an ESP32 board from this repository to an existing Ope
 
 - OpenClaw installed and `openclaw` available on `PATH`
 - An OpenClaw gateway the board can reach
-- The ESP-IDF revision and patch set required by your chosen example; follow
-  the [Tab5 SDK compatibility procedure](../examples/m5stack-tab5-room-node/README.md)
-  rather than selecting an unmodified release tag
+- ESP-IDF 5.5.7. Use a separate SDK checkout for the
+  [Tab5 diagnostic build](../examples/m5stack-tab5-room-node/README.md#nvs-diagnostic-build).
 - An ESP32 board with Wi-Fi
 - A serial connection or board-specific flashing path, depending on the example
 
@@ -24,14 +23,13 @@ Commands below assume the default OpenClaw install. If you use a named profile, 
 - [M5Stack Tab5 Room Node](../examples/m5stack-tab5-room-node/README.md): ESP32-P4 room client with C6 remote Wi-Fi, Talk, Canvas, camera, and hardware status.
 
 The [historical room-node source-build record](../components/esp-openclaw-room-node/tests/README.md#source-only-firmware-build)
-reports ESP-IDF `5.5.5`. The [Tab5 manifest](../examples/m5stack-tab5-room-node/main/idf_component.yml)
-still requires that version value, but the current compatibility procedure also
-requires SDK source `362a1776ec212788fda95f75b733bfdde3a0c394` and its tracked
-patches. Tab5 CI pins the qualified container image and records the actual SDK
-and patch identities in firmware provenance; this is not pristine release
-`5.5.5`. Other examples retain their own dependency requirements. An accepted
-SDK version or successful build does not establish hardware qualification.
-Other CI examples use ESP-IDF 5.5.7. Native Watch and M5Dial builds verify the
+reports ESP-IDF `5.5.5`. CI now uses 5.5.7 for all boards. The
+[Tab5 manifest](../examples/m5stack-tab5-room-node/main/idf_component.yml)
+pairs it with `esp_video` 2.6.0. Use the stock flash driver and camera mapper.
+Check [flash and camera behavior on the board](../examples/m5stack-tab5-room-node/README.md#qualify-the-sdk-and-camera-together)
+when changing either version.
+
+Native Watch and M5Dial builds verify the
 [unmodified Security2 SDK source](../patches/esp-idf/README.md). Start with a
 clean checkout if an earlier build patched your SDK.
 

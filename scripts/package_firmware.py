@@ -19,11 +19,7 @@ from idf_tab5_compat import verify_sdk_patch
 from cli_args import nonblank
 from idf_srp_salt import verify_sdk as verify_security2_sdk
 from tab5_sdio_diagnostics import COMPONENT as SDIO_COMPONENT, verify_component_patch
-from tab5_camera_compat import (
-    COMPONENT as CAMERA_COMPONENT,
-    verify_component_patch as verify_camera_patch,
-    verify_unpatched_component as verify_camera_component,
-)
+from tab5_camera import COMPONENT as CAMERA_COMPONENT, verify_component as verify_camera_component
 
 
 EXAMPLES = {
@@ -173,8 +169,7 @@ def tab5_provenance(project, build):
 
 
 def package_firmware(project, build, output, target, provenance, dependencies,
-                     nvs_diagnostics=False, sdio_diagnostics=False, sdio_psram_rx=False,
-                     camera_compat=False):
+                     nvs_diagnostics=False, sdio_diagnostics=False, sdio_psram_rx=False):
     project, build, output = project.resolve(), build.resolve(), output.resolve()
     repo = Path(git(project, "rev-parse", "--show-toplevel")).resolve()
     if project.parent != repo / "examples" or target not in EXAMPLES.get(project.name, ()):
@@ -204,13 +199,13 @@ def package_firmware(project, build, output, target, provenance, dependencies,
     if git(repo, "status", "--porcelain", "--untracked-files=normal"):
         raise ValueError("Repository contains modified source")
     idf_dirty = bool(git(idf, "status", "--porcelain", "--untracked-files=all"))
-    idf_compatibility = None
-    if nvs_diagnostics and (project.name != "m5stack-tab5-room-node" or not idf_dirty):
-        raise ValueError("NVS diagnostics require the explicitly patched Tab5 SDK")
-    if idf_dirty:
-        if project.name != "m5stack-tab5-room-node":
-            raise ValueError("IDF contains modified source")
-        idf_compatibility = verify_sdk_patch(idf, nvs_diagnostics)
+    idf_diagnostics = None
+    if nvs_diagnostics:
+        if project.name != "m5stack-tab5-room-node" or not idf_dirty:
+            raise ValueError("NVS diagnostics require the explicitly patched Tab5 SDK")
+        idf_diagnostics = verify_sdk_patch(idf)
+    elif idf_dirty:
+        raise ValueError("IDF contains modified source")
     elif (project.name in {"m5stack-dial-node", "waveshare-esp32-s3-touch-amoled-1.8-room-node"}
           and all(config.get(key) == "y" for key in (
               "CONFIG_BT_ENABLED", "CONFIG_BT_NIMBLE_ENABLED",
@@ -234,19 +229,13 @@ def package_firmware(project, build, output, target, provenance, dependencies,
             project, project / "managed_components/espressif__esp_hosted",
             build, dependencies, patched=sdio_diagnostics, psram_rx=sdio_psram_rx,
         )
-    camera_patch = None
-    if camera_compat and (project.name != "m5stack-tab5-room-node" or not nvs_diagnostics):
-        raise ValueError("Camera compatibility requires the explicitly patched Tab5 SDK")
-    if camera_compat:
-        camera_patch = verify_camera_patch(
-            project, project / "managed_components/espressif__esp_video",
-            build, idf, dependencies,
-        )
-    elif (project.name == "m5stack-tab5-room-node"
-          and CAMERA_COMPONENT in dependencies["dependencies"]):
-        verify_camera_component(
-            project, project / "managed_components/espressif__esp_video", dependencies,
-        )
+    camera_mapper = None
+    if project.name == "m5stack-tab5-room-node":
+        camera = project / "managed_components/espressif__esp_video"
+        if CAMERA_COMPONENT in dependencies["dependencies"] or camera.exists():
+            camera_mapper = verify_camera_component(project, camera, build, dependencies)
+        if nvs_diagnostics and camera_mapper is None:
+            raise ValueError("Tab5 diagnostics require a verified camera mapper")
     normalize = [(build, "<build>"), (project, "<project>"), (repo, "<repository>"), (idf, "<idf>")]
     lock_file = checked_file(project / "dependencies.lock", roots)
     manifest = {
@@ -278,14 +267,14 @@ def package_firmware(project, build, output, target, provenance, dependencies,
             "flasher_args.json": sha256(flash_file),
         },
     }
-    if idf_compatibility is not None:
-        manifest["idf"].update(idf_compatibility)
+    if idf_diagnostics is not None:
+        manifest["idf"].update(idf_diagnostics)
     if sdio_psram_rx:
         manifest["component_compatibility_patch"] = sdio_patch
     elif sdio_diagnostics:
         manifest["component_diagnostic_patch"] = sdio_patch
-    if camera_compat:
-        manifest["camera_compatibility_patch"] = camera_patch
+    if camera_mapper is not None:
+        manifest["camera_mapper"] = camera_mapper
     if project.name == "m5stack-tab5-room-node":
         manifest["tab5_bsp"] = tab5_provenance(project, build)
     extra = flash["extra_esptool_args"]
@@ -398,7 +387,6 @@ def main():
     parser.add_argument("--nvs-diagnostics", action="store_true")
     parser.add_argument("--sdio-diagnostics", action="store_true")
     parser.add_argument("--sdio-psram-rx", action="store_true")
-    parser.add_argument("--camera-compat", action="store_true")
     args = parser.parse_args()
     if args.event == "pull_request" and not args.pr_head_sha:
         parser.error("--pr-head-sha is required for pull requests")
@@ -409,7 +397,6 @@ def main():
     provenance.pop("nvs_diagnostics")
     provenance.pop("sdio_diagnostics")
     provenance.pop("sdio_psram_rx")
-    provenance.pop("camera_compat")
     project = Path.cwd()
     # ruamel.yaml is already part of ESP-IDF's component-manager environment.
     try:
@@ -421,7 +408,7 @@ def main():
         output = package_firmware(
             project, project / "build", project / "build/firmware",
             args.target, provenance, dependencies, args.nvs_diagnostics,
-            args.sdio_diagnostics, args.sdio_psram_rx, args.camera_compat,
+            args.sdio_diagnostics, args.sdio_psram_rx,
         )
     except ValueError as error:
         parser.exit(1, f"Firmware packaging failed: {error}\n")

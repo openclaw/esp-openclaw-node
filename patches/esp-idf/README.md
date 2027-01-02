@@ -25,5 +25,6 @@ the host runner. BLE exchange still requires physical qualification.
 
 ## Tab5
 
-The [Tab5 build](../../examples/m5stack-tab5-room-node/README.md#isolated-sdk-compatibility-patch)
-uses a separate SDK revision and tracked compatibility and diagnostic patches.
+The [Tab5 diagnostic build](../../examples/m5stack-tab5-room-node/README.md#nvs-diagnostic-build)
+uses the same SDK commit in an isolated checkout. Only the NVS diagnostic
+patch changes SDK source. Keep the flash and CSI drivers unmodified.

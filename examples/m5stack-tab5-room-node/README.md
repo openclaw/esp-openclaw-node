@@ -55,10 +55,18 @@ CI uses only its isolated SDK container and does not change shared checkouts.
 
 Firmware packaging independently verifies the actual SDK source delta, not a
 marker file. Its manifest records the dirty SDK state, base commit, patch
-SHA256, and patched-source SHA256; other examples still reject dirty SDKs.
+SHA256, and patched-source SHA256. Other examples still reject dirty SDKs.
 The separate ELF/map artifact copies that same firmware manifest unchanged.
-Retire the patch, helper and packaging exception together only after an
-upstream SDK fix is selected and qualified on affected hardware.
+
+[ESP-IDF 5.5.7](https://github.com/espressif/esp-idf/blob/90072eb93770b5edeea9fe97456a240fc71645fd/components/spi_flash/cache_utils.c#L65-L67)
+includes the same stack check as the patched SDK. Before retiring the SPM
+patch, test flash operations from a task with its stack in internal SPM on
+ESP32-P4 v1.3. Remove the patch and its packaging exception together.
+
+Update `scripts/idf_tab5_compat.py` for the new SDK commit. For
+[diagnostic builds](#nvs-diagnostic-build), require the NVS patch as the
+only SDK change. Keep its source and patch hashes in the firmware manifest.
+SDIO diagnostics also require this check.
 
 ### Camera CSI compatibility
 
@@ -105,11 +113,28 @@ before patching.
 Packaging requires `--camera-compat` in addition to this branch's SDK/SDIO flags.
 Its additive `camera_compatibility_patch` record retains SDK and SDIO provenance
 unchanged, and the separate symbols artifact receives the same manifest. Host
-tests execute the complete upstream mapper, including original-failure/patched-pass,
-raw bypass, sibling outputs and rejection cases; they do not execute CSI DMA or
-capture a frame. A successful native build is not physical camera qualification.
-Retire this patch and its explicit packaging mode together after selecting and
-qualifying an upstream component that matches the actual SDK contract.
+tests reproduce the failure in the upstream mapper and check that the patched
+mapper succeeds. They also cover raw bypass, other output formats and
+rejection cases. Neither the host tests nor a native build exercises CSI
+DMA or captures a frame.
+
+For hardware qualification, test ESP-IDF 5.5.7 with
+[`esp_video` 2.6.0](https://github.com/espressif/esp-video-components/blob/f9414be3aad71589cdbe4fb963e4a6ffeb080f75/esp_video/src/device/esp_video_csi_format.c#L506-L522).
+This mapper selects the post-ISP format starting with ESP-IDF 5.5.6.
+Without the camera patch, changing just one of the current pins still
+selects the sensor format for this build.
+
+Keep both compatibility patches for the [current pins](main/idf_component.yml).
+For a separate upgrade build, update the CI image and both version pins
+in `main/idf_component.yml`. Build without the SPM and camera patches.
+Omit `--camera-compat` when packaging this candidate. The packager already
+checks the unmodified camera component and its manifest version against
+the resolved dependency lock.
+
+On the Tab5, check that `VIDIOC_STREAMON` succeeds. Run
+`camera.snap --facing front` and check the resulting image. After
+qualification, remove the camera patch and the `--camera-compat`
+packaging option together. Keep the NVS and SDIO diagnostic checks.
 
 ### NVS diagnostic build
 
